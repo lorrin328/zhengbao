@@ -2,6 +2,7 @@ __pycache__/
 *.pyc
 *.zip
 *.xlsx
+!backend/templates/*.xlsx
 *.pdf
 *.db
 *.db-wal
