@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.zip
+*.xlsx
+*.pdf
+*.db
+*.db-wal
+*.db-shm
+.sheet-materials/
+.workbuddy/

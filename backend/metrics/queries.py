@@ -1,0 +1,701 @@
+"""统一指标查询与聚合。所有公式调用 metrics.formulas，前端不重复实现。"""
+from collections import defaultdict
+from datetime import date, timedelta
+from typing import Dict, List, Optional, Tuple
+
+from ..config import (
+    BRANCHES, OPENING_STAGES, OPENING_SUMMARY_WINDOWS, PROJECT_BRANCH, PROJECTS,
+    SUMMARY_GROUPS, SUPERVISION_RULES,
+)
+from ..db.connection import db_session
+from .formulas import fen_to_yuan, pp_diff, rate, safe_divide, yoy
+
+
+# ============ 时间工具 ============
+
+def _parse_d(s: str) -> date:
+    return date.fromisoformat(s[:10])
+
+
+def _shift_year(d: date) -> date:
+    try:
+        return d.replace(year=d.year - 1)
+    except ValueError:  # 2/29 -> 2/28
+        return d.replace(year=d.year - 1, day=28)
+
+
+def _quarter_start(d: date) -> date:
+    return date(d.year, ((d.month - 1) // 3) * 3 + 1, 1)
+
+
+def _shift_quarter_start(d: date) -> date:
+    qs = _quarter_start(d)
+    return _shift_year(qs)
+
+
+def _month_start(d: date) -> date:
+    return date(d.year, d.month, 1)
+
+
+def _week_start(d: date) -> date:
+    return d - timedelta(days=d.weekday())
+
+
+def _windows(as_of: date) -> Dict[str, Tuple[str, str]]:
+    """当期与去年同期三组窗口（年月 / 年季 / 当年）。"""
+    def mk(s, e):
+        return (s.isoformat(), e.isoformat())
+    cur_m = mk(_month_start(as_of), as_of)
+    prev_m = mk(_month_start(_shift_year(as_of)), _shift_year(as_of))
+    cur_q = mk(_quarter_start(as_of), as_of)
+    prev_q = mk(_shift_quarter_start(as_of), _shift_year(as_of))
+    cur_y = mk(date(as_of.year, 1, 1), as_of)
+    prev_y = mk(date(as_of.year - 1, 1, 1), _shift_year(as_of))
+    return {
+        "month": cur_m, "month_prev": prev_m,
+        "quarter": cur_q, "quarter_prev": prev_q,
+        "year": cur_y, "year_prev": prev_y,
+    }
+
+
+def _in_window(d: str, win: Tuple[str, str]) -> bool:
+    return win[0] <= d <= win[1]
+
+
+CN_QUARTER = {1: "一", 2: "二", 3: "三", 4: "四"}
+
+
+def _period_labels(as_of: date) -> Dict[str, str]:
+    """「当前年月 / 当前年季 / 当年」按系统当前真实日期自动滚动。"""
+    q = (as_of.month - 1) // 3 + 1
+    return {
+        "month": f"当前年月（{as_of.year}年{as_of.month}月）",
+        "quarter": f"当前年季（{as_of.year}年{CN_QUARTER[q]}季度）",
+        "year": f"当年（{as_of.year}年）",
+        "month_key": f"{as_of.year:04d}-{as_of.month:02d}",
+        "quarter_key": f"{as_of.year}-{q}",
+        "year_key": str(as_of.year),
+    }
+
+
+# ============ 数据读取 ============
+
+def _where(filters: Dict, alias: str = "") -> Tuple[str, List]:
+    p = f"{alias}." if alias else ""
+    clauses, args = [], []
+    mapping = {
+        "branch": f"{p}branch", "project": f"{p}project_name",
+        "broker": f"{p}broker_company", "product_kind": f"{p}product_kind",
+        "product_category": f"{p}product_category",
+        "product_value_type": f"{p}product_value_type",
+        "city": f"{p}city", "staff_id": f"{p}staff_id",
+    }
+    for key, col in mapping.items():
+        vals = filters.get(key)
+        if vals:
+            if isinstance(vals, str):
+                vals = [v for v in vals.split(",") if v]
+            if vals:
+                clauses.append(f"{col} IN ({','.join('?' for _ in vals)})")
+                args.extend(vals)
+    if filters.get("year"):
+        vals = filters["year"] if isinstance(filters["year"], list) else str(filters["year"]).split(",")
+        vals = [v for v in vals if v]
+        if vals:
+            if alias == "h":
+                clauses.append(f"{p}stat_year IN ({','.join('?' for _ in vals)})")
+            else:
+                clauses.append(f"{p}year IN ({','.join('?' for _ in vals)})")
+            args.extend(vals)
+    if filters.get("date_from"):
+        clauses.append(f"{p}{'stat_month' if alias == 'h' else 'business_date'} >= ?")
+        args.append(filters["date_from"])
+    if filters.get("date_to"):
+        clauses.append(f"{p}{'stat_month' if alias == 'h' else 'business_date'} <= ?")
+        args.append(filters["date_to"])
+    return (" WHERE " + " AND ".join(clauses)) if clauses else "", args
+
+
+def fetch_business(filters: Optional[Dict] = None) -> List[Dict]:
+    f = filters or {}
+    where, args = _where(f)
+    with db_session() as conn:
+        rows = conn.execute(f"SELECT * FROM raw_business{where}", args).fetchall()
+    return [dict(r) for r in rows]
+
+
+def fetch_hr(filters: Optional[Dict] = None) -> List[Dict]:
+    f = {k: v for k, v in (filters or {}).items()
+         if k not in ("product_kind", "product_category", "product_value_type", "broker", "city")}
+    where, args = _where(f, alias="h")
+    with db_session() as conn:
+        rows = conn.execute(f"SELECT * FROM raw_hr h{where}", args).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_meta() -> Dict:
+    with db_session() as conn:
+        min_d = conn.execute("SELECT MIN(business_date) FROM raw_business").fetchone()[0]
+        max_d = conn.execute("SELECT MAX(business_date) FROM raw_business").fetchone()[0]
+        years = [r[0] for r in conn.execute(
+            "SELECT DISTINCT year FROM raw_business ORDER BY year").fetchall()]
+        branches = [r[0] for r in conn.execute(
+            "SELECT DISTINCT branch FROM raw_business WHERE branch IS NOT NULL ORDER BY branch").fetchall()]
+        projects = [r[0] for r in conn.execute(
+            "SELECT DISTINCT project_name FROM raw_business WHERE project_name IS NOT NULL ORDER BY project_name").fetchall()]
+        brokers = [r[0] for r in conn.execute(
+            "SELECT DISTINCT broker_company FROM raw_business WHERE broker_company IS NOT NULL ORDER BY broker_company").fetchall()]
+        kinds = [r[0] for r in conn.execute(
+            "SELECT DISTINCT product_kind FROM raw_business ORDER BY product_kind").fetchall()]
+        cats = [r[0] for r in conn.execute(
+            "SELECT DISTINCT product_category FROM raw_business ORDER BY product_category").fetchall()]
+        vtypes = [r[0] for r in conn.execute(
+            "SELECT DISTINCT product_value_type FROM raw_business ORDER BY product_value_type").fetchall()]
+        biz_count = conn.execute("SELECT COUNT(*) FROM raw_business").fetchone()[0]
+        hr_count = conn.execute("SELECT COUNT(*) FROM raw_hr").fetchone()[0]
+        exp_count = conn.execute("SELECT COUNT(*) FROM expense_data").fetchone()[0]
+        imports = [dict(r) for r in conn.execute(
+            "SELECT * FROM import_log ORDER BY id DESC LIMIT 20").fetchall()]
+        outlet_config = [dict(r) for r in conn.execute(
+            "SELECT * FROM outlet_config ORDER BY branch, project_name").fetchall()]
+    today = date.today()
+    return {
+        "asOf": max_d, "minDate": min_d, "today": today.isoformat(),
+        "periodLabels": _period_labels(today),
+        "years": years, "branches": branches, "projects": projects,
+        "brokers": brokers, "productKinds": kinds, "productCategories": cats,
+        "productValueTypes": vtypes,
+        "counts": {"business": biz_count, "hr": hr_count, "expense": exp_count},
+        "imports": imports, "outletConfig": outlet_config,
+    }
+
+
+def _wrap(metric: str, unit: str, data, as_of: str, source: str = "raw_business + raw_hr") -> Dict:
+    return {
+        "meta": {"metric": metric, "unit": unit, "dataSource": source, "asOf": as_of},
+        "data": data,
+    }
+
+
+# ============ 一、业务趋势 ============
+
+def trend(filters: Dict, as_of: str, granularity: str = "month") -> Dict:
+    rows = fetch_business(filters)
+    d = _parse_d(as_of)
+    week_win = (_week_start(d).isoformat(), min(_week_start(d) + timedelta(days=6), d).isoformat())
+    wins = {
+        "day": (as_of, as_of), "week": week_win,
+        "quarter": (_quarter_start(d).isoformat(), as_of),
+        "year": (date(d.year, 1, 1).isoformat(), as_of),
+    }
+    labels = {"day": "当日", "week": "当周", "quarter": "当季", "year": "当年"}
+    kpi = {}
+    for name, win in wins.items():
+        sel = [r for r in rows if _in_window(r["business_date"], win)]
+        kpi[f"{labels[name]}期交"] = fen_to_yuan(sum(r["qijiao_fen"] for r in sel))
+        kpi[f"{labels[name]}规保"] = fen_to_yuan(sum(r["nianhua_guibao_fen"] for r in sel))
+
+    # 图表序列：按日/周/月/年
+    def bucket(ds: str) -> str:
+        dt = _parse_d(ds)
+        if granularity == "day":
+            return ds
+        if granularity == "week":
+            return _week_start(dt).isoformat()
+        if granularity == "quarter":
+            return f"{dt.year}-{(dt.month - 1)//3 + 1}"
+        if granularity == "year":
+            return str(dt.year)
+        return ds[:7]
+
+    agg = defaultdict(lambda: [0, 0])
+    for r in rows:
+        k = bucket(r["business_date"])
+        agg[k][0] += r["qijiao_fen"]
+        agg[k][1] += r["nianhua_guibao_fen"]
+    series = [{"period": k, "qijiao": fen_to_yuan(v[0]), "guibao": fen_to_yuan(v[1])}
+              for k, v in sorted(agg.items())]
+    return _wrap("业务趋势（期交/年化规保）", "元", {"kpi": kpi, "series": series,
+                                         "granularity": granularity}, as_of)
+
+
+# ============ 通用行维度（机构 × 项目） ============
+
+def _row_groups(rows: List[Dict]) -> List[Tuple[str, str, List[Dict]]]:
+    groups = defaultdict(list)
+    for r in rows:
+        groups[(r.get("branch") or "其他", r.get("project_name") or "其他")].append(r)
+    items = [(b, p, rs) for (b, p), rs in sorted(groups.items()) if p != "其他"]
+    # 补齐展现表头 8 个固定项目：无出单项目保留空行（金额显示「—」，网点数取配置值）
+    have = {(b, p) for b, p, _ in items}
+    present = {b for b, _ in groups if b != "其他"}
+    for p in PROJECTS:
+        b = PROJECT_BRANCH.get(p)
+        if b in present and (b, p) not in have:
+            items.append((b, p, []))
+    items.sort(key=lambda x: (x[0], x[1]))
+    return items
+
+
+def _append_summary_display(groups: List[Tuple[str, str, List[Dict]]]):
+    """返回 (机构小计 + 项目明细) 标准 display，并追加四行汇总分组。
+
+    每项为 (branch, project, rows, summary_label, pairs)：
+    - 常规行 summary_label=None, pairs=None
+    - 汇总行 branch=汇总标签, project='', summary_label=标签, pairs=纳入的(机构,项目)清单
+    """
+    display = []
+    by_branch = defaultdict(list)
+    for b, p, rs in groups:
+        by_branch[b].append((p, rs))
+    for b in sorted(by_branch):
+        merged = [r for _, rs in by_branch[b] for r in rs]
+        display.append((b, "小计", merged, None, None))
+        for p, rs in by_branch[b]:
+            display.append((b, p, rs, None, None))
+    proj = [(b, p, rs) for b, p, rs in groups if p != "小计"]
+    for label, kw in SUMMARY_GROUPS:
+        sel = [(b, p, rs) for b, p, rs in proj if kw is None or kw in p]
+        if kw is not None and not sel:
+            continue
+        merged = [r for _, _, rs in sel for r in rs]
+        display.append((label, "", merged, label, [(b, p) for b, p, _ in sel]))
+    return display
+
+
+def _resolve_group_target(tgt_map: Dict[Tuple[str, str], int],
+                          pairs: List[Tuple[str, str]]) -> Optional[int]:
+    """汇总分组目标：逐机构优先取「合计」，否则取该机构在分组内各项目目标之和。"""
+    by_b = defaultdict(list)
+    for b, p in pairs:
+        by_b[b].append(p)
+    total, has = 0, False
+    for b, ps in by_b.items():
+        if (b, "合计") in tgt_map:
+            total += tgt_map[(b, "合计")]
+            has = True
+        else:
+            for p in ps:
+                v = tgt_map.get((b, p))
+                if v is not None:
+                    total += v
+                    has = True
+    return total if has else None
+
+
+def _period_sums(rows: List[Dict], win: Tuple[str, str]) -> Dict[str, int]:
+    sel = [r for r in rows if _in_window(r["business_date"], win)]
+    return {
+        "qijiao": sum(r["qijiao_fen"] for r in sel),
+        "guibao": sum(r["nianhua_guibao_fen"] for r in sel),
+        "policies": sum(max(0, r["policies"]) for r in sel),
+    }
+
+
+def _active_staff(rows: List[Dict], win: Tuple[str, str]) -> set:
+    return {r["staff_id"] for r in rows
+            if _in_window(r["business_date"], win) and r["staff_id"]
+            and r["policies"] > 0 and r["zhesuan_fen"] > 0}
+
+
+def _active_outlets(rows: List[Dict], win: Tuple[str, str]) -> set:
+    return {r["outlet_name"] for r in rows
+            if _in_window(r["business_date"], win) and r["outlet_name"]
+            and r["policies"] > 0}
+
+
+# ============ 二、业务达成情况 ============
+
+def _get_targets(period_type: str, period_key: str, metric: str) -> Dict[Tuple[str, str], int]:
+    with db_session() as conn:
+        rows = conn.execute(
+            "SELECT branch, project_name, target_fen FROM target_config "
+            "WHERE period_type=? AND period_key=? AND metric=?",
+            (period_type, period_key, metric),
+        ).fetchall()
+    return {(r["branch"], r["project_name"]): r["target_fen"] for r in rows}
+
+
+def _resolve_target(tgt_map: Dict[Tuple[str, str], int], b: str, p: str) -> Optional[int]:
+    """项目行精确取项目目标；机构小计优先取「合计」，否则汇总该机构下所有项目目标。"""
+    if p != "小计":
+        return tgt_map.get((b, p))
+    if (b, "合计") in tgt_map:
+        return tgt_map[(b, "合计")]
+    vals = [v for (bb, pp), v in tgt_map.items() if bb == b and pp != "合计"]
+    return sum(vals) if vals else None
+
+
+def achievement(filters: Dict, as_of: str, metric: str = "qijiao") -> Dict:
+    d = _parse_d(as_of)
+    wins = _windows(d)
+    labels = _period_labels(d)
+    rows = fetch_business(filters)
+    col = "qijiao_fen" if metric == "qijiao" else "nianhua_guibao_fen"
+    periods = [
+        ("month", labels["month"], labels["month_key"], "month", "month_prev"),
+        ("quarter", labels["quarter"], labels["quarter_key"], "quarter", "quarter_prev"),
+        ("year", labels["year"], labels["year_key"], "year", "year_prev"),
+    ]
+    targets = {}
+    for ptype, _, pkey, _, _ in periods:
+        targets[ptype] = _get_targets(ptype, pkey, metric)
+
+    display = _append_summary_display(_row_groups(rows))
+
+    out = []
+    for b, p, rs, summary, pairs in display:
+        item = {"branch": b, "project": p, "periods": {}}
+        if summary:
+            item["summary"] = summary
+        for ptype, label, pkey, wkey, pkey_win in periods:
+            cur_sel = [r for r in rs if _in_window(r["business_date"], wins[wkey])]
+            cur = sum(r[col] for r in cur_sel)
+            prev = sum(r[col] for r in rs if _in_window(r["business_date"], wins[pkey_win]))
+            has_data = bool(cur_sel)
+            tgt_fen = (_resolve_group_target(targets[ptype], pairs) if summary
+                       else _resolve_target(targets[ptype], b, p))
+            item["periods"][ptype] = {
+                "target": fen_to_yuan(tgt_fen),
+                "achieved": fen_to_yuan(cur) if has_data else None,
+                "rate": rate(cur, tgt_fen) if (has_data and tgt_fen is not None) else None,
+                "yoy": yoy(cur, prev) if has_data else None,
+            }
+        out.append(item)
+    return _wrap(f"业务达成情况（{'期交保费' if metric == 'qijiao' else '年化规保'}）", "元",
+                 {"rows": out, "metric": metric, "periodLabels": labels,
+                  "targetConfigured": sum(len(v) for v in targets.values())}, as_of)
+
+
+# ============ 三、27年首战业务达成情况 ============
+
+def opening(filters: Dict, as_of: str) -> Dict:
+    """27 年首战三窗口达成 + 督导分阶段追踪。目标来自 2027 督导安排附件一。"""
+    rows = fetch_business(filters)
+    f_branches = filters.get("branch")
+    if isinstance(f_branches, str):
+        f_branches = [x for x in f_branches.split(",") if x]
+    branches = [b for b in BRANCHES if not f_branches or b in f_branches]
+
+    with db_session() as conn:
+        t_rows = conn.execute("SELECT * FROM opening_target").fetchall()
+    targets = {(r["stage"], r["phase"], r["branch"]): r["target_fen"] for r in t_rows}
+
+    def sum_biz(start: str, end: str, br: Optional[str] = None) -> int:
+        return sum(r["qijiao_fen"] for r in rows
+                   if start <= r["business_date"] <= end
+                   and (br is None or r["branch"] == br))
+
+    def prev_window(start: str, end: str) -> Tuple[str, str]:
+        return (_shift_year(_parse_d(start)).isoformat(),
+                _shift_year(_parse_d(end)).isoformat())
+
+    summary = []
+    for label, (start, end) in OPENING_SUMMARY_WINDOWS.items():
+        p_start, p_end = prev_window(start, end)
+        for br in branches + ["总计"]:
+            cur = sum_biz(start, end, None if br == "总计" else br)
+            prev = sum_biz(p_start, p_end, None if br == "总计" else br)
+            tgt = sum(v for (st, ph, b), v in targets.items()
+                      if ((label == "2027年首爆周" and st == "首战阶段" and "首爆周" in ph)
+                          or (label == "2027年首战阶段" and st == "首战阶段")
+                          or (label == "2027年决战阶段" and st == "决战阶段"))
+                      and (br == "总计" or b == br))
+            has_data = any(start <= r["business_date"] <= end for r in rows)
+            summary.append({
+                "window": label, "branch": br,
+                "target": fen_to_yuan(tgt),
+                "achieved": fen_to_yuan(cur) if has_data else None,
+                "rate": rate(cur, tgt) if has_data else None,
+                "yoy": yoy(cur, prev) if has_data else None,
+                "hasData": has_data,
+            })
+
+    # 督导分阶段明细
+    stages = []
+    for stage, phases in OPENING_STAGES.items():
+        phase_rows = []
+        cum_tgt, cum_ach = 0, 0
+        for phase, start, end in phases:
+            p_start, p_end = prev_window(start, end)
+            tgt = sum(v for (st, ph, b), v in targets.items() if st == stage and ph == phase)
+            ach = sum_biz(start, end)
+            prev = sum_biz(p_start, p_end)
+            has_data = any(start <= r["business_date"] <= end for r in rows)
+            cum_tgt += tgt
+            cum_ach += ach
+            phase_rows.append({
+                "phase": phase, "start": start, "end": end,
+                "target": fen_to_yuan(tgt),
+                "achieved": fen_to_yuan(ach) if has_data else None,
+                "rate": rate(ach, tgt) if has_data else None,
+                "yoy": yoy(ach, prev) if has_data else None,
+                "cumTarget": fen_to_yuan(cum_tgt),
+                "cumAchieved": fen_to_yuan(cum_ach) if has_data else None,
+                "cumRate": rate(cum_ach, cum_tgt) if has_data else None,
+                "hasData": has_data,
+            })
+        stage_data = any(p["hasData"] for p in phase_rows)
+        stages.append({"stage": stage, "phases": phase_rows,
+                       "target": fen_to_yuan(cum_tgt),
+                       "achieved": fen_to_yuan(cum_ach) if stage_data else None,
+                       "rate": rate(cum_ach, cum_tgt) if stage_data else None})
+
+    return _wrap("27年首战业务达成情况（期交保费）", "元",
+                 {"summary": summary, "stages": stages,
+                  "rules": SUPERVISION_RULES}, as_of, "raw_business + 2027督导安排v1.1")
+
+
+# ============ 四、人员分析 ============
+
+def _hr_headcount(hr_rows: List[Dict], win: Tuple[str, str], scope: Tuple[str, str],
+                  mode: str = "avg") -> Optional[float]:
+    """人力口径：
+    - mode='current'（当前年月）：期末月月末在职人力之和，即「目前在职人力」。
+    - mode='avg'（当前年季 / 当年）：统计时段内各月 (月初在职人力 + 月末在职人力)/2 的平均值。
+
+    人力报表仅到分公司维度，项目行沿用所属机构口径（前端注明）。
+    """
+    br = scope[0]
+    sel = [r for r in hr_rows
+           if win[0][:7] <= r["stat_month"] <= win[1][:7] and r["branch"] == br]
+    months = sorted({r["stat_month"] for r in sel})
+    if not months:
+        return None
+    if mode == "current":
+        last = months[-1]
+        return sum(r["month_end_hc"] for r in sel if r["stat_month"] == last)
+    return sum((r["month_start_hc"] + r["month_end_hc"]) / 2.0 for r in sel) / len(months)
+
+
+def _group_headcount(hr_rows: List[Dict], win: Tuple[str, str],
+                     pairs: List[Tuple[str, str]], mode: str = "avg") -> Optional[float]:
+    """汇总分组人力：按机构去重求和，避免同一机构多项目重复累加。"""
+    branches = sorted({b for b, _ in pairs})
+    vals = [_hr_headcount(hr_rows, win, (b, None), mode) for b in branches]
+    vals = [v for v in vals if v is not None]
+    return sum(vals) if vals else None
+
+
+def hr_analysis(filters: Dict, as_of: str) -> Dict:
+    d = _parse_d(as_of)
+    wins = _windows(d)
+    biz = fetch_business(filters)
+    # 人力报表按分公司维度（无项目列）
+    f_hr = {k: v for k, v in filters.items()
+            if k in ("branch", "year") and k != "year"}
+    hr = fetch_hr(f_hr)
+    display = _append_summary_display(_row_groups(biz))
+
+    periods = [("month", "month", "month_prev"),
+               ("quarter", "quarter", "quarter_prev"),
+               ("year", "year", "year_prev")]
+    out = []
+    for b, p, rs, summary, pairs in display:
+        item = {"branch": b, "project": p, "periods": {}, "note": ""}
+        if summary:
+            item["summary"] = summary
+        for ptype, wkey, prevkey in periods:
+            cur_win, prev_win = wins[wkey], wins[prevkey]
+            mode = "current" if ptype == "month" else "avg"
+            hc = (_group_headcount(hr, cur_win, pairs, mode) if summary
+                  else _hr_headcount(hr, cur_win, (b, p), mode))
+            hc_prev = (_group_headcount(hr, prev_win, pairs, mode) if summary
+                       else _hr_headcount(hr, prev_win, (b, p), mode))
+            staff = len(_active_staff(rs, cur_win))
+            staff_prev = len(_active_staff(rs, prev_win))
+            q = sum(r["qijiao_fen"] for r in rs if _in_window(r["business_date"], cur_win))
+            q_prev = sum(r["qijiao_fen"] for r in rs if _in_window(r["business_date"], prev_win))
+            cur_rate = rate(staff, hc)
+            prev_rate = rate(staff_prev, hc_prev)
+            item["periods"][ptype] = {
+                "headcount": None if hc is None else round(hc, 2),
+                "activeStaff": staff,
+                "activeRate": cur_rate,
+                "activeRateYoY": pp_diff(cur_rate, prev_rate),
+                "perCapita": fen_to_yuan(safe_divide(q, hc)) if hc else None,
+                "perCapitaYoY": yoy(safe_divide(q, hc), safe_divide(q_prev, hc_prev)) if hc and hc_prev else None,
+                "activePerCapita": fen_to_yuan(safe_divide(q, staff)),
+            }
+        if p not in ("小计", ""):
+            item["note"] = "人力报表仅到分公司维度，项目行人力数沿用所属机构口径"
+        elif summary:
+            item["note"] = "按券商圈定项目汇总，人力按机构去重"
+        out.append(item)
+    return _wrap("人员分析", "人 / 元", {"rows": out, "periodLabels": _period_labels(d)}, as_of,
+                 "raw_business + raw_hr（已剔除小计行）")
+
+
+# ============ 五、网点分析 ============
+
+def _load_outlet_config() -> Dict[Tuple[str, str], int]:
+    with db_session() as conn:
+        rows = conn.execute("SELECT branch, project_name, outlet_count FROM outlet_config").fetchall()
+    return {(r["branch"], r["project_name"]): int(r["outlet_count"]) for r in rows}
+
+
+def _resolve_outlet_count(cfg: Dict[Tuple[str, str], int], b: str, p: str,
+                          rs: List[Dict]) -> int:
+    """精确项目配置 -> 机构「合计」-> 该机构项目配置之和 -> 回退去重网点数。"""
+    if (b, p) in cfg:
+        return cfg[(b, p)]
+    if (b, "合计") in cfg:
+        return cfg[(b, "合计")]
+    vals = [v for (bb, pp), v in cfg.items() if bb == b and pp != "合计"]
+    if vals:
+        return sum(vals)
+    return len({r["outlet_name"] for r in rs if r["outlet_name"]})
+
+
+def _resolve_group_outlet_count(cfg: Dict[Tuple[str, str], int],
+                                pairs: List[Tuple[str, str]],
+                                proj_rs: Dict[Tuple[str, str], List[Dict]]) -> int:
+    """汇总分组网点数：按机构去重，优先「合计」，否则分组内项目配置之和，未配置回退去重网点。"""
+    by_b = defaultdict(list)
+    for b, p in pairs:
+        by_b[b].append((p, proj_rs.get((b, p), [])))
+    total = 0
+    for b, lst in by_b.items():
+        if (b, "合计") in cfg:
+            total += cfg[(b, "合计")]
+        else:
+            vals = [cfg[(b, p)] for p, _ in lst if (b, p) in cfg]
+            if vals:
+                total += sum(vals)
+            else:
+                total += len({r["outlet_name"] for _, rs in lst for r in rs if r["outlet_name"]})
+    return total
+
+
+def outlet_analysis(filters: Dict, as_of: str) -> Dict:
+    d = _parse_d(as_of)
+    wins = _windows(d)
+    rows = fetch_business(filters)
+    groups = _row_groups(rows)
+    cfg = _load_outlet_config()
+    display = _append_summary_display(groups)
+    proj_rs = {(b, p): rs for b, p, rs in groups}
+
+    periods = [("month", "month", "month_prev"),
+               ("quarter", "quarter", "quarter_prev"),
+               ("year", "year", "year_prev")]
+    out = []
+    for b, p, rs, summary, pairs in display:
+        count = (_resolve_group_outlet_count(cfg, pairs, proj_rs) if summary
+                 else _resolve_outlet_count(cfg, b, p, rs))
+        item = {"branch": b, "project": p, "outletCount": count, "periods": {}}
+        if summary:
+            item["summary"] = summary
+        for ptype, wkey, prevkey in periods:
+            cur_win, prev_win = wins[wkey], wins[prevkey]
+            cur_sel = [r for r in rs if _in_window(r["business_date"], cur_win)]
+            prev_sel = [r for r in rs if _in_window(r["business_date"], prev_win)]
+            active = _active_outlets(rs, cur_win)
+            active_prev = _active_outlets(rs, prev_win)
+            q = sum(r["qijiao_fen"] for r in cur_sel)
+            q_prev = sum(r["qijiao_fen"] for r in prev_sel)
+            by_outlet = defaultdict(int)
+            for r in cur_sel:
+                if r["outlet_name"]:
+                    by_outlet[r["outlet_name"]] += r["nianhua_guibao_fen"]
+            million = sum(1 for v in by_outlet.values() if v >= 100 * 1_000_000)  # 100万元 = 1亿分
+            cur_rate = rate(len(active), count)
+            prev_rate = rate(len(active_prev), count)
+            item["periods"][ptype] = {
+                "activeOutlets": len(active),
+                "activeRate": cur_rate,
+                "activeRateYoY": pp_diff(cur_rate, prev_rate),
+                "activeOutletProd": fen_to_yuan(safe_divide(q, len(active))),
+                "avgOutletProd": fen_to_yuan(safe_divide(q, count)),
+                "avgOutletProdYoY": yoy(safe_divide(q, count),
+                                        safe_divide(q_prev, count)),
+                "millionOutlets": million,
+            }
+        out.append(item)
+    return _wrap("网点分析", "个 / 元",
+                 {"rows": out, "periodLabels": _period_labels(d),
+                  "outletConfigured": len(cfg)}, as_of)
+
+
+# ============ 六、产品分析 ============
+
+def product_analysis(filters: Dict, as_of: str) -> Dict:
+    d = _parse_d(as_of)
+    wins = _windows(d)
+    rows = fetch_business(filters)
+    display = _append_summary_display(_row_groups(rows))
+
+    res_buckets = ["趸交", "3年"]
+    val_buckets = ["趸交", "3年", "5年", "6年", "10年", "15年及以上"]
+    all_buckets = val_buckets
+    out = []
+    for b, p, rs, summary, pairs in display:
+        cur = [r for r in rs if _in_window(r["business_date"], wins["year"])]
+        res = defaultdict(int)
+        val = defaultdict(int)
+        for r in cur:
+            bucket = r["pay_bucket"]
+            if r["product_value_type"] == "资源型":
+                res[bucket] += r["nianhua_guibao_fen"]
+            else:
+                val[bucket] += r["nianhua_guibao_fen"]
+        by_bucket = {k: res[k] + val[k] for k in all_buckets}
+        total_fen = sum(by_bucket.values())  # 占比以展示的六个交期为基准，确保合计 100%
+        item = {
+            "branch": b, "project": p,
+            "resource": {k: fen_to_yuan(res[k]) for k in res_buckets},
+            "resourceTotal": fen_to_yuan(sum(res.values())),
+            "value": {k: fen_to_yuan(val[k]) for k in val_buckets},
+            # 产品合计按交期分布，统计结论为百分比（各交期占产品合计的比重）
+            "total": {
+                "amount": {k: fen_to_yuan(by_bucket[k]) for k in all_buckets},
+                "total": fen_to_yuan(total_fen),
+                "share": {k: (by_bucket[k] / total_fen if total_fen else None) for k in all_buckets},
+            },
+        }
+        if summary:
+            item["summary"] = summary
+        out.append(item)
+    return _wrap("产品分析（年化规保 / 产品合计占比）", "元 / %",
+                 {"rows": out, "resourceBuckets": res_buckets,
+                  "valueBuckets": val_buckets, "allBuckets": all_buckets}, as_of)
+
+
+# ============ 七、费用分析 ============
+
+def expense_analysis() -> Dict:
+    with db_session() as conn:
+        rows = [dict(r) for r in conn.execute("SELECT * FROM expense_data ORDER BY product_name").fetchall()]
+        products = [dict(r) for r in conn.execute(
+            "SELECT DISTINCT product_name, product_code FROM raw_business "
+            "WHERE product_name IS NOT NULL AND product_name <> '' ORDER BY product_name").fetchall()]
+    return _wrap("费用分析", "比率 / 元", {"rows": rows, "productCatalog": products},
+                 "", "expense_data（待导入费用台账）")
+
+
+def supervision_alerts(filters: Dict, as_of: str) -> Dict:
+    """按 2027 督导规则对机构达成状态做提示。"""
+    rows = fetch_business(filters)
+    with db_session() as conn:
+        t_rows = conn.execute("SELECT * FROM opening_target").fetchall()
+    targets = {(r["stage"], r["phase"], r["branch"]): r["target_fen"] for r in t_rows}
+    alerts = []
+    for stage, phases in OPENING_STAGES.items():
+        for phase, start, end in phases:
+            for br in BRANCHES:
+                tgt = targets.get((stage, phase, br), 0)
+                sel = [r for r in rows
+                       if start <= r["business_date"] <= end and r["branch"] == br]
+                if not sel:
+                    continue  # 尚未进入或尚无数据，不做预警
+                ach = sum(r["qijiao_fen"] for r in sel)
+                if tgt and ach < tgt:
+                    alerts.append({
+                        "stage": stage, "phase": phase, "branch": br,
+                        "target": fen_to_yuan(tgt), "achieved": fen_to_yuan(ach),
+                        "rate": rate(ach, tgt),
+                        "level": "未达成",
+                        "rule": "参见督导安排对应述职触发条件",
+                    })
+    return _wrap("开局督导预警", "元", {"alerts": alerts}, as_of,
+                 "raw_business + 2027督导安排v1.1")

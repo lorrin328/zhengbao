@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>证保经营分析看板</title>
+<link rel="stylesheet" href="/static/style.css?v=5">
+<script src="/static/echarts.min.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">证保</div>
+    <div>
+      <h1>证保经营分析看板</h1>
+      <p class="subtitle">数据基准日 <span id="asOf">—</span> · 企划口径 · 证券业务模式</p>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <span class="badge" id="dataCount">加载中</span>
+    <label class="inline-control">金额单位
+      <select id="unitSelect"><option value="wan">万元</option><option value="yuan">元</option></select>
+    </label>
+    <button class="btn btn-primary" id="btnRefresh">刷新</button>
+  </div>
+</header>
+
+<nav class="tabs" id="mainTabs">
+  <button class="tab active" data-view="board">经营看板</button>
+  <button class="tab" data-view="supervision">27年督导追踪</button>
+  <button class="tab" data-view="import">数据导入</button>
+  <button class="tab" data-view="targets">目标配置</button>
+  <button class="tab" data-view="outletConfig">网点数配置</button>
+</nav>
+
+<section class="filter-bar" id="filterBar">
+  <div class="filter-group">
+    <label>年份<span class="hint">趋势</span></label>
+    <select id="fYear"><option value="">全部</option></select>
+  </div>
+  <div class="filter-group">
+    <label>分公司</label>
+    <select id="fBranch"><option value="">全部</option></select>
+  </div>
+  <div class="filter-group">
+    <label>项目名称</label>
+    <select id="fProject"><option value="">全部</option></select>
+  </div>
+  <div class="filter-group">
+    <label>证券公司</label>
+    <select id="fBroker"><option value="">全部</option></select>
+  </div>
+  <div class="filter-group">
+    <label>产品种类</label>
+    <select id="fKind"><option value="">全部</option></select>
+  </div>
+  <div class="filter-group">
+    <label>产品分类</label>
+    <select id="fCategory"><option value="">全部</option></select>
+  </div>
+  <div class="filter-group">
+    <label>产品类型</label>
+    <select id="fValueType"><option value="">全部</option></select>
+  </div>
+  <div class="filter-group">
+    <label>达成口径</label>
+    <select id="fMetric"><option value="qijiao">期交保费</option><option value="guibao">年化规保</option></select>
+  </div>
+  <div class="filter-group">
+    <label>截至日</label>
+    <input type="date" id="fAsOf">
+  </div>
+  <button class="btn btn-ghost" id="btnReset">重置</button>
+</section>
+
+<div id="viewBoard">
+  <!-- 一、业务趋势 -->
+  <section class="module" id="mod-trend">
+    <div class="module-head">
+      <h2><span class="idx">一</span>业务趋势</h2>
+      <div class="seg" id="granSeg">
+        <button data-g="day">日</button>
+        <button data-g="week">周</button>
+        <button data-g="month" class="active">月</button>
+        <button data-g="quarter">季</button>
+        <button data-g="year">年</button>
+      </div>
+    </div>
+    <div class="kpi-grid" id="trendKpi"></div>
+    <div class="chart-wrap"><div id="trendChart" class="chart"></div></div>
+    <p class="note">当周定义：自然周的每周一至自然周的当周周日为止。趋势筛选：年份（自23年起各自然年）、分公司（广东/浙江/山东/北京）、项目名称、证券公司（中信/广发/银河）、产品种类（分红型/固收型）、产品分类、产品类型（资源型/价值型）。</p>
+  </section>
+
+  <!-- 二、业务达成情况 -->
+  <section class="module" id="mod-achievement">
+    <div class="module-head">
+      <h2><span class="idx">二</span>业务达成情况</h2>
+      <span class="module-tip" id="achTip">目标待配置，可在「目标配置」页按机构录入</span>
+    </div>
+    <div class="table-scroll" id="achTable"></div>
+  </section>
+
+  <!-- 三、27年首战业务达成情况 -->
+  <section class="module" id="mod-opening">
+    <div class="module-head">
+      <h2><span class="idx">三</span>27年首战业务达成情况</h2>
+      <span class="module-tip">目标来源：2027年开局首季预收及首战业务督导安排 v1.1（期交保费）</span>
+    </div>
+    <div class="table-scroll" id="openingTable"></div>
+    <details class="subpanel">
+      <summary>督导分阶段明细（预收 / 首战 / 决战）</summary>
+      <div class="table-scroll" id="stageTable"></div>
+    </details>
+  </section>
+
+  <!-- 四、人员分析 -->
+  <section class="module" id="mod-hr">
+    <div class="module-head">
+      <h2><span class="idx">四</span>人员分析</h2>
+      <span class="module-tip" id="hrTip">人力数：当前年月=当月月末在职人力，当前年季/当年=期间各月(月初+月末)/2的平均值；开单人力=期间有保单且折算保费&gt;0的去重工号</span>
+    </div>
+    <div class="table-scroll" id="hrTable"></div>
+  </section>
+
+  <!-- 五、网点分析 -->
+  <section class="module" id="mod-outlet">
+    <div class="module-head">
+      <h2><span class="idx">五</span>网点分析</h2>
+      <span class="module-tip" id="outletTip">网点数默认取全量去重网点，可在「网点数配置」页按机构×项目修正；活动网点=期间有承保网点；百万网点=年化规保≥100万元</span>
+    </div>
+    <div class="table-scroll" id="outletTable"></div>
+  </section>
+
+  <!-- 六、产品分析 -->
+  <section class="module" id="mod-product">
+    <div class="module-head">
+      <h2><span class="idx">六</span>产品分析</h2>
+      <span class="module-tip">按年化规保统计（当年累计）</span>
+    </div>
+    <div class="table-scroll" id="productTable"></div>
+    <p class="note">只有福满多、福满多（至尊）、稳多多为资源型产品，其他均为价值型产品。「产品合计」按交期统计各交期年化规保占产品合计的百分比，全品计为 100%。</p>
+  </section>
+
+  <!-- 七、费用分析 -->
+  <section class="module" id="mod-expense">
+    <div class="module-head">
+      <h2><span class="idx">七</span>费用分析</h2>
+      <span class="module-tip">费用率数据需导入费用台账</span>
+    </div>
+    <div class="table-scroll" id="expenseTable"></div>
+  </section>
+</div>
+
+<!-- 27年督导追踪 -->
+<div id="viewSupervision" class="hidden">
+  <section class="module">
+    <div class="module-head"><h2>2027年开局首季督导安排与预警</h2></div>
+    <div class="note-box">
+      <strong>阶段划分：</strong>预收阶段 2026.12.1–12.31｜首战阶段 2027.1.1–1.31｜决战阶段 2027.2.1–3.31<br>
+      <strong>预警逻辑：</strong>按督导文件附件一目标，对各子阶段已发生且有数据的机构期交达成进行检视；达成率超序时按文件规定豁免。
+    </div>
+    <h3 class="sub-title">分阶段目标与达成</h3>
+    <div class="table-scroll" id="supStageTable"></div>
+    <h3 class="sub-title">未达成机构预警 <span id="alertCount"></span></h3>
+    <div class="table-scroll" id="alertTable"></div>
+    <h3 class="sub-title">督导述职触发规则</h3>
+    <div class="table-scroll" id="ruleTable"></div>
+  </section>
+</div>
+
+<!-- 数据导入 -->
+<div id="viewImport" class="hidden">
+  <section class="module">
+    <div class="module-head"><h2>Excel 数据导入</h2></div>
+    <div class="import-grid">
+      <div class="import-card">
+        <h3>上传固定表头 Excel</h3>
+        <p class="muted">支持业务报表、人力报表、费用台账。业务报表按行指纹去重追加，人力报表按「年月+工号」整月覆盖（自动剔除小计行）。</p>
+        <div class="form-row">
+          <label>文件类型 <select id="impType"><option value="auto">自动识别</option><option value="business">业务报表</option><option value="hr">人力报表</option><option value="expense">费用台账</option></select></label>
+          <label>写入模式 <select id="impMode"><option value="incremental">增量合并</option><option value="replace">全量重建</option></select></label>
+        </div>
+        <div class="form-row">
+          <input type="file" id="impFile" accept=".xlsx">
+          <button class="btn btn-primary" id="btnImport">导入</button>
+        </div>
+        <div id="impResult" class="result-box"></div>
+      </div>
+      <div class="import-card">
+        <h3>从 excel 目录本地导入</h3>
+        <p class="muted">部署在服务器时，可将 CC 提供的固定表头 Excel 放入项目 <code>excel/</code> 目录后一键重建。</p>
+        <div class="form-row">
+          <select id="localType"><option value="business">业务报表</option><option value="hr">人力报表</option></select>
+          <button class="btn" id="btnLocalImport">导入最新文件</button>
+        </div>
+        <div id="localResult" class="result-box"></div>
+      </div>
+    </div>
+    <h3 class="sub-title">导入日志</h3>
+    <div class="table-scroll" id="logTable"></div>
+  </section>
+</div>
+
+<!-- 目标配置 -->
+<div id="viewTargets" class="hidden">
+  <section class="module">
+    <div class="module-head"><h2>业务达成目标配置</h2></div>
+    <p class="muted">按「机构 × 项目」配置板块二目标（万元），「当前年月 / 当前年季 / 当年」随系统当前真实日期自动滚动。配置项目目标后机构合计自动汇总；也可直接填「合计」行覆盖。留空则达成率显示“—”，不默认 0%。</p>
+    <div class="form-row">
+      <label>期间类型 <select id="tPeriodType"><option value="month">当前年月</option><option value="quarter">当前年季</option><option value="year">当年</option></select></label>
+      <label>期间 <input type="text" id="tPeriodKey" placeholder="如 2026-12 / 2026-4 / 2026"></label>
+      <label>口径 <select id="tMetric"><option value="qijiao">期交保费</option><option value="guibao">年化规保</option></select></label>
+    </div>
+    <div class="table-scroll" id="targetFormTable"></div>
+    <div class="form-row"><button class="btn btn-primary" id="btnSaveTargets">保存目标</button><span id="targetResult" class="muted"></span></div>
+    <h3 class="sub-title">已配置目标</h3>
+    <div class="table-scroll" id="targetListTable"></div>
+  </section>
+</div>
+
+<!-- 网点数配置 -->
+<div id="viewOutletConfig" class="hidden">
+  <section class="module">
+    <div class="module-head"><h2>网点数配置</h2></div>
+    <p class="muted">按「机构 × 项目」配置板块五网点数（个），配置后网点活动率、网均产能、网点活动率同比同步重算。填「合计」行可覆盖机构网点数；未配置的机构/项目回退为全量去重网点数。</p>
+    <div class="table-scroll" id="outletConfigFormTable"></div>
+    <div class="form-row"><button class="btn btn-primary" id="btnSaveOutletConfig">保存网点数</button><span id="outletConfigResult" class="muted"></span></div>
+    <h3 class="sub-title">已配置网点数</h3>
+    <div class="table-scroll" id="outletConfigListTable"></div>
+  </section>
+</div>
+
+<footer>证保工作台 · FastAPI + SQLite + ECharts · 内网免鉴权部署</footer>
+
+<script src="/static/app.js?v=5"></script>
+</body>
+</html>

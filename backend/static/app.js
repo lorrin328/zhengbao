@@ -1,0 +1,548 @@
+/* 证保经营分析看板前端：展示与交互，不实现任何指标公式（全部由后端计算） */
+const state = {
+  meta: null,
+  board: null,
+  granularity: 'month',
+  unit: 'wan',
+  view: 'board',
+};
+
+const $ = (id) => document.getElementById(id);
+const FILTER_IDS = ['fYear', 'fBranch', 'fProject', 'fBroker', 'fKind', 'fCategory', 'fValueType', 'fMetric', 'fAsOf'];
+
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function fmtMoney(yuan) {
+  if (yuan === null || yuan === undefined || Number.isNaN(yuan)) return '<span class="na">—</span>';
+  const v = state.unit === 'wan' ? yuan / 10000 : yuan;
+  return v.toLocaleString('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+function fmtRate(r) {
+  if (r === null || r === undefined) return '<span class="na">—</span>';
+  return (r * 100).toFixed(1) + '%';
+}
+function fmtYoY(r) {
+  if (r === null || r === undefined) return '<span class="na">—</span>';
+  const pct = r * 100;
+  const cls = pct > 0 ? 'up' : pct < 0 ? 'down' : '';
+  return `<span class="${cls}">${pct > 0 ? '+' : ''}${pct.toFixed(1)}%</span>`;
+}
+function fmtPP(r) {
+  if (r === null || r === undefined) return '<span class="na">—</span>';
+  const cls = r > 0 ? 'up' : r < 0 ? 'down' : '';
+  return `<span class="${cls}">${r > 0 ? '+' : ''}${r.toFixed(1)}%</span>`;
+}
+function cell(html, cls = '') {
+  return `<td class="num ${cls}">${html}</td>`;
+}
+function th(text, colspan = 1, rowspan = 1) {
+  // 防止 Array.map(x => th(x)) 将 index / array 误当作 colspan / rowspan
+  const cs = Number.isInteger(colspan) && colspan > 0 ? colspan : 1;
+  const rs = Number.isInteger(rowspan) && rowspan > 0 ? rowspan : 1;
+  return `<th colspan="${cs}" rowspan="${rs}">${esc(text)}</th>`;
+}
+function buildTable(headRows, bodyHtml) {
+  return `<table><thead>${headRows.map(r => '<tr>' + r.join('') + '</tr>').join('')}</thead><tbody>${bodyHtml || '<tr><td colspan="30" class="empty">暂无数据</td></tr>'}</tbody></table>`;
+}
+function rowClass(row) {
+  if (row.summary === '证保合计') return 'grand-row';
+  if (row.summary) return 'summary-row';
+  if (row.project === '总计') return 'total-row';
+  if (row.project === '小计') return 'subtotal';
+  return '';
+}
+
+async function api(url, opts) {
+  const res = await fetch(url, opts);
+  const j = await res.json();
+  if (!res.ok) throw new Error(j.detail || '请求失败');
+  return j;
+}
+
+function currentFilters() {
+  const get = (id) => ($(id)?.value || '').trim();
+  return {
+    as_of: get('fAsOf') || state.meta?.asOf || '',
+    branch: get('fBranch'), project: get('fProject'), broker: get('fBroker'),
+    product_kind: get('fKind'), product_category: get('fCategory'),
+    product_value_type: get('fValueType'), metric: get('fMetric'),
+    year: get('fYear'), granularity: state.granularity,
+  };
+}
+
+async function loadMeta() {
+  state.meta = await api('/api/meta');
+  const m = state.meta;
+  const pl = m.periodLabels || {};
+  $('asOf').textContent = `数据截至 ${m.asOf || '—'} · 当前口径 ${pl.month || ''} / ${pl.quarter || ''}`;
+  $('dataCount').textContent = `业务 ${m.counts.business} 条 · 人力 ${m.counts.hr} 条`;
+  // 当前年月/当前年季以系统当前真实日期为准，默认随年月自动滚动
+  $('fAsOf').value = m.today || m.asOf || '';
+  const fill = (id, values, labels) => {
+    const el = $(id);
+    const cur = el.value;
+    el.innerHTML = '<option value="">全部</option>' +
+      values.map((v, i) => `<option value="${esc(v)}">${esc(labels ? labels[i] : v)}</option>`).join('');
+    el.value = cur;
+  };
+  fill('fYear', m.years);
+  fill('fBranch', m.branches);
+  fill('fProject', ['广州广发','东莞广发','广州中信','东莞中信','山东中信','浙江中信','北京中信','北京银河']);
+  fill('fBroker', ['中信证券','广发证券','银河证券']);
+  fill('fKind', m.productKinds);
+  fill('fCategory', m.productCategories);
+  fill('fValueType', m.productValueTypes);
+  state.targets = (await api('/api/targets')).data;
+  state.outletConfig = (await api('/api/outlet-config')).data;
+  renderImportLogs();
+  renderTargetList();
+  renderTargetForm();
+  renderOutletForm();
+  renderOutletList();
+}
+
+async function loadBoard() {
+  const f = currentFilters();
+  const qs = new URLSearchParams(Object.entries(f).filter(([,v]) => v !== '')).toString();
+  $('btnRefresh').textContent = '加载中…';
+  try {
+    state.board = await api('/api/board?' + qs);
+    renderAll();
+  } catch (e) {
+    alert('加载失败：' + e.message);
+  } finally {
+    $('btnRefresh').textContent = '刷新';
+  }
+}
+
+function renderAll() {
+  const b = state.board;
+  if (!b) return;
+  renderTrend(b.trend);
+  renderAchievement(b.achievement);
+  renderOpening(b.opening);
+  renderHR(b.hr);
+  renderOutlet(b.outlet);
+  renderProduct(b.product);
+  renderExpense(b.expense);
+  renderSupervision(b.opening, b.alerts);
+}
+
+/* ============ 一、业务趋势 ============ */
+let _trendResizeBound = false;
+function _bindTrendResize() {
+  if (_trendResizeBound) return;
+  _trendResizeBound = true;
+  const doResize = () => {
+    const c = echarts.getInstanceByDom($('trendChart'));
+    if (c) c.resize();
+  };
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(doResize).observe($('trendChart'));
+  }
+  window.addEventListener('resize', doResize);
+}
+function renderTrend(d) {
+  const k = d.data.kpi;
+  const order = ['当日期交','当日规保','当周期交','当周规保','当季期交','当季规保','当年期交','当年规保'];
+  $('trendKpi').innerHTML = order.map(name =>
+    `<div class="kpi"><div class="k-label">${name}</div><div class="k-val">${fmtMoney(k[name])}</div></div>`
+  ).join('');
+  const unitLabel = state.unit === 'wan' ? '万元' : '元';
+  const div = state.unit === 'wan' ? 10000 : 1;
+  const s = d.data.series;
+  const chart = echarts.getInstanceByDom($('trendChart')) || echarts.init($('trendChart'));
+  chart.setOption({
+    tooltip: {trigger: 'axis', axisPointer: {type: 'shadow'},
+      valueFormatter: v => Number(v).toLocaleString('zh-CN', {maximumFractionDigits: 2}) + ' ' + unitLabel},
+    legend: {data: ['期交保费', '年化规保'], top: 0},
+    grid: {left: 72, right: 24, top: 36, bottom: 48},
+    xAxis: {type: 'category', data: s.map(x => x.period), axisLabel: {fontSize: 11}},
+    yAxis: {type: 'value', name: unitLabel, nameTextStyle: {fontSize: 11},
+      axisLabel: {formatter: v => v >= 10000 ? (v/10000).toFixed(0)+'万' : v}},
+    dataZoom: [{type: 'inside'}, {type: 'slider', height: 16, bottom: 8}],
+    series: [
+      {name: '期交保费', type: 'bar', barMaxWidth: 28, data: s.map(x => +(x.qijiao / div).toFixed(2)), itemStyle: {color: '#b91c1c'}},
+      {name: '年化规保', type: 'bar', barMaxWidth: 28, data: s.map(x => +(x.guibao / div).toFixed(2)), itemStyle: {color: '#e88a8a'}},
+    ],
+  }, true);
+  _bindTrendResize();
+  chart.resize();
+  requestAnimationFrame(() => chart.resize());
+}
+
+/* ============ 二、业务达成情况 ============ */
+function renderAchievement(d) {
+  const pl = d.data.periodLabels || {};
+  const head = [
+    [th('机构',1,2), th('项目',1,2),
+     th(pl.month || '当前年月',4), th(pl.quarter || '当前年季',4), th(pl.year || '当年',4)],
+    Array(3).fill(['目标','达成','达成率','同比']).flat().map(x => th(x)),
+  ];
+  const rows = d.data.rows.map(r => {
+    const p = (k) => {
+      const x = r.periods[k];
+      return cell(fmtMoney(x.target)) + cell(fmtMoney(x.achieved)) +
+             cell(fmtRate(x.rate), x.rate === null ? 'na' : '') + cell(fmtYoY(x.yoy));
+    };
+    return `<tr class="${rowClass(r)}"><td>${esc(r.branch)}</td><td>${esc(r.project)}</td>` +
+      p('month') + p('quarter') + p('year') + '</tr>';
+  }).join('');
+  $('achTable').innerHTML = buildTable(head, rows);
+  $('achTip').textContent = d.data.targetConfigured
+    ? `已配置 ${d.data.targetConfigured} 项目标 · 口径：${d.meta.metric.replace(/（.*）/, '')}`
+    : '目标待配置，可在「目标配置」页按机构×项目录入（达成率不默认 0%）';
+}
+
+/* ============ 三、27年首战业务达成情况 ============ */
+function renderOpening(d) {
+  // 严格对齐 Excel 第16–17行：机构(A)、项目(B) + 3 个窗口各 4 列(C~N)，共 14 列
+  const head = [
+    [th('机构',1,2), th('项目',1,2), th('2027年首爆周',4), th('2027年首战阶段',4), th('2027年决战阶段',4)],
+    Array(3).fill(['目标','达成','达成率','同比']).flat().map(x => th(x)),
+  ];
+  const wins = ['2027年首爆周','2027年首战阶段','2027年决战阶段'];
+  const s = d.data.summary;
+  const get = (w, br) => s.find(x => x.window === w && x.branch === br);
+  const cells = (w, br) => {
+    const x = get(w, br);
+    if (!x) return Array(4).fill(cell('')).join('');
+    return cell(fmtMoney(x.target)) + cell(fmtMoney(x.achieved)) +
+      cell(fmtRate(x.rate), x.rate === null ? 'na' : '') + cell(fmtYoY(x.yoy));
+  };
+  const branches = ['广东','浙江','山东','北京'];
+  let rows = branches.map(br =>
+    `<tr class="subtotal"><td>${esc(br)}</td><td>合计</td>` +
+    wins.map(w => cells(w, br)).join('') + '</tr>'
+  ).join('');
+  if (get(wins[0], '总计')) {
+    rows += `<tr class="total-row"><td>总计</td><td>合计</td>` +
+      wins.map(w => cells(w, '总计')).join('') + '</tr>';
+  }
+  $('openingTable').innerHTML = buildTable(head, rows);
+  renderStages(d.data.stages, 'stageTable');
+}
+
+function renderStages(stages, elId) {
+  const head = [
+    [th('阶段',1,2), th('子阶段',1,2), th('起止日期',1,2), th('目标',1,2), th('达成',1,2),
+     th('达成率',1,2), th('同比',1,2), th('累计目标',1,2), th('累计达成',1,2), th('累计达成率',1,2)],
+  ];
+  const rows = stages.flatMap(st => [
+    `<tr class="total-row"><td>${esc(st.stage)}</td><td>小计</td><td></td>` +
+      cell(fmtMoney(st.target)) + cell(fmtMoney(st.achieved)) +
+      cell(fmtRate(st.rate), st.rate === null ? 'na' : '') + cell('') +
+      cell(fmtMoney(st.target)) + cell(fmtMoney(st.achieved)) +
+      cell(fmtRate(st.rate), st.rate === null ? 'na' : '') + '</tr>',
+    ...st.phases.map(p => `<tr><td>${esc(st.stage)}</td><td>${esc(p.phase)}</td><td>${esc(p.start)} ~ ${esc(p.end)}</td>` +
+      cell(fmtMoney(p.target)) + cell(fmtMoney(p.achieved)) +
+      cell(fmtRate(p.rate), p.rate === null ? 'na' : '') + cell(fmtYoY(p.yoy)) +
+      cell(fmtMoney(p.cumTarget)) + cell(fmtMoney(p.cumAchieved)) +
+      cell(fmtRate(p.cumRate), p.cumRate === null ? 'na' : '') + '</tr>')
+  ]).join('');
+  $(elId).innerHTML = buildTable(head, rows);
+}
+
+/* ============ 四、人员分析 ============ */
+function renderHR(d) {
+  const metrics = ['人力数','开单人力','开单率','开单率同比','人均产能','人均产能同比','开单人产'];
+  const pl = d.data.periodLabels || {};
+  const head = [
+    [th('机构',1,2), th('项目',1,2),
+     th(pl.month || '当前年月',7), th(pl.quarter || '当前年季',7), th(pl.year || '当年',7)],
+    [...Array(3).fill(metrics).flat().map(x => th(x))],
+  ];
+  $('hrTip').textContent = '人力数：当前年月=当月月末在职人力，当前年季/当年=期间各月(月初+月末)/2的平均值；开单人力=期间有保单且折算保费>0的去重工号';
+  const rows = d.data.rows.map(r => {
+    const p = (k) => {
+      const x = r.periods[k];
+      return cell(x.headcount === null ? '<span class="na">—</span>' : x.headcount) +
+        cell(x.activeStaff) + cell(fmtRate(x.activeRate)) + cell(fmtPP(x.activeRateYoY)) +
+        cell(fmtMoney(x.perCapita)) + cell(fmtYoY(x.perCapitaYoY)) +
+        cell(fmtMoney(x.activePerCapita));
+    };
+    return `<tr class="${rowClass(r)}" title="${esc(r.note || '')}"><td>${esc(r.branch)}</td><td>${esc(r.project)}</td>` +
+      p('month') + p('quarter') + p('year') + '</tr>';
+  }).join('');
+  $('hrTable').innerHTML = buildTable(head, rows);
+}
+
+/* ============ 五、网点分析 ============ */
+function renderOutlet(d) {
+  const metrics = ['活动网点','网点活动率','网点活动率同比','活动网点产能','网均产能','网均产能同比','百万网点数'];
+  const pl = d.data.periodLabels || {};
+  const head = [
+    [th('机构',1,2), th('项目',1,2), th('网点数',1,2),
+     th(pl.month || '当前年月',7), th(pl.quarter || '当前年季',7), th(pl.year || '当年',7)],
+    [...Array(3).fill(metrics).flat().map(x => th(x))],
+  ];
+  $('outletTip').textContent = (d.data.outletConfigured
+    ? `网点数已按「网点数配置」页口径（${d.data.outletConfigured} 项）`
+    : '网点数默认取全量去重网点，可在「网点数配置」页按机构×项目修正') +
+    '；活动网点=期间有承保网点；百万网点=年化规保≥100万元';
+  const rows = d.data.rows.map(r => {
+    const p = (k) => {
+      const x = r.periods[k];
+      return cell(x.activeOutlets) + cell(fmtRate(x.activeRate)) + cell(fmtPP(x.activeRateYoY)) +
+        cell(fmtMoney(x.activeOutletProd)) + cell(fmtMoney(x.avgOutletProd)) +
+        cell(fmtYoY(x.avgOutletProdYoY)) + cell(x.millionOutlets);
+    };
+    return `<tr class="${rowClass(r)}"><td>${esc(r.branch)}</td><td>${esc(r.project)}</td>` +
+      cell(r.outletCount) + p('month') + p('quarter') + p('year') + '</tr>';
+  }).join('');
+  $('outletTable').innerHTML = buildTable(head, rows);
+}
+
+/* ============ 六、产品分析 ============ */
+function renderProduct(d) {
+  const valBuckets = d.data.valueBuckets || ['趸交','3年','5年','6年','10年','15年及以上'];
+  const allBuckets = d.data.allBuckets || valBuckets;
+  const head = [
+    [th('机构',1,2), th('项目',1,2), th('资源型',3), th('价值型',valBuckets.length),
+     th('产品合计',allBuckets.length + 1)],
+    [th('趸交'), th('3年'), th('全品计'), ...valBuckets.map(x => th(x)),
+     ...allBuckets.map(x => th(x)), th('全品计')],
+  ];
+  const rows = d.data.rows.map(r =>
+    `<tr class="${rowClass(r)}"><td>${esc(r.branch)}</td><td>${esc(r.project)}</td>` +
+      cell(fmtMoney(r.resource['趸交'])) + cell(fmtMoney(r.resource['3年'])) + cell(fmtMoney(r.resourceTotal)) +
+      valBuckets.map(k => cell(fmtMoney(r.value[k]))).join('') +
+      allBuckets.map(k => cell(fmtRate(r.total?.share?.[k]))).join('') +
+      cell(fmtRate(r.total?.total ? 1 : null)) + '</tr>'
+  ).join('');
+  $('productTable').innerHTML = buildTable(head, rows);
+}
+
+/* ============ 七、费用分析 ============ */
+function renderExpense(d) {
+  const head = [
+    [th('产品名称',1,2), th('产品代码',1,2), th('总费用率',1,2), th('固定费用率',1,2),
+     th('变动费用率',3), th('下发费用率',5), th('结余费用率',3), th('总公司结余费用',2)],
+    ['手续费率','薪酬激励','客服培训',
+     '起始时间','终止时间','手续费率','薪酬激励','客服培训',
+     '手续费率','薪酬激励','客服培训','薪酬激励','客服培训'].map(x => th(x)),
+  ];
+  const rows = d.data.rows.map(r =>
+    `<tr><td>${esc(r.product_name)}</td><td>${esc(r.product_code)}</td>` +
+      [r.total_rate, r.fixed_rate, r.var_fee_rate, r.var_salary_rate, r.var_service_rate,
+       r.issue_start, r.issue_end, r.issue_fee_rate, r.issue_salary_rate, r.issue_service_rate,
+       r.surplus_fee_rate, r.surplus_salary_rate, r.surplus_service_rate,
+       r.hq_surplus_salary, r.hq_surplus_service].map(v =>
+         typeof v === 'number' ? cell((v*100).toFixed(2) + '%') : cell(esc(v ?? ''))
+       ).join('') + '</tr>'
+  ).join('');
+  const empty = d.data.rows.length
+    ? rows
+    : `<tr><td colspan="17" class="empty">费用数据待导入：原始业务报表与人力报表不含费用率字段，可在「数据导入」页导入费用台账后自动展现（产品目录已就绪 ${d.data.productCatalog.length} 款）。</td></tr>`;
+  $('expenseTable').innerHTML = buildTable(head, empty);
+}
+
+/* ============ 27年督导追踪 ============ */
+function renderSupervision(opening, alerts) {
+  renderStages(opening.data.stages, 'supStageTable');
+  $('alertCount').textContent = `（${alerts.data.alerts.length} 条）`;
+  const aHead = [[th('阶段'), th('子阶段'), th('机构'), th('目标'), th('达成'), th('达成率'), th('督导提示')]];
+  const aRows = alerts.data.alerts.map(a =>
+    `<tr><td>${esc(a.stage)}</td><td>${esc(a.phase)}</td><td>${esc(a.branch)}</td>` +
+    cell(fmtMoney(a.target)) + cell(fmtMoney(a.achieved)) +
+    cell(fmtRate(a.rate), 'warn') + `<td>${esc(a.rule)}</td></tr>`
+  ).join('');
+  $('alertTable').innerHTML = buildTable(aHead, aRows || '<tr><td colspan="7" class="empty">当前无未达成预警</td></tr>');
+  const rHead = [[th('阶段'), th('述职级别'), th('触发条件')]];
+  const rRows = opening.data.rules.map(r =>
+    `<tr><td>${esc(r.stage)}</td><td>${esc(r.level)}</td><td style="text-align:left">${esc(r.rule)}</td></tr>`
+  ).join('');
+  $('ruleTable').innerHTML = buildTable(rHead, rRows);
+}
+
+/* ============ 数据导入 ============ */
+function renderImportLogs() {
+  const logs = state.meta?.imports || [];
+  const head = [[th('ID'), th('文件'), th('类型'), th('模式'), th('读取行'), th('写入行'), th('时间'), th('备注')]];
+  const rows = logs.map(l =>
+    `<tr><td>${l.id}</td><td style="text-align:left">${esc(l.file_name)}</td><td>${esc(l.file_type)}</td>` +
+    `<td>${esc(l.mode)}</td><td>${l.rows_read}</td><td>${l.rows_written}</td>` +
+    `<td>${esc(l.imported_at)}</td><td style="text-align:left">${esc(l.note || '')}</td></tr>`
+  ).join('');
+  $('logTable').innerHTML = buildTable(head, rows || '<tr><td colspan="8" class="empty">暂无导入记录</td></tr>');
+}
+
+async function doImport(file, type, mode) {
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('file_type', type);
+  fd.append('mode', mode);
+  return api('/api/import', {method: 'POST', body: fd});
+}
+
+/* ============ 目标配置 ============ */
+const ORG_PROJECTS = {
+  '广东': ['合计', '广州广发', '东莞广发', '广州中信', '东莞中信'],
+  '浙江': ['合计', '浙江中信'],
+  '山东': ['合计', '山东中信'],
+  '北京': ['合计', '北京中信', '北京银河'],
+};
+
+function defaultPeriodKey() {
+  const pt = $('tPeriodType').value;
+  const d = state.meta?.today || new Date().toISOString().slice(0, 10);
+  if (pt === 'month') return d.slice(0, 7);
+  if (pt === 'quarter') return d.slice(0, 4) + '-' + (Math.floor((Number(d.slice(5, 7)) - 1) / 3) + 1);
+  return d.slice(0, 4);
+}
+function currentTargetSelection() {
+  return {pt: $('tPeriodType').value, pk: $('tPeriodKey').value.trim(), metric: $('tMetric').value};
+}
+function renderTargetForm() {
+  if (!$('tPeriodKey').value) $('tPeriodKey').value = defaultPeriodKey();
+  const {pt, pk, metric} = currentTargetSelection();
+  const existing = new Map((state.targets || [])
+    .filter(r => r.period_type === pt && r.period_key === pk && r.metric === metric)
+    .map(r => [`${r.branch}|${r.project_name}`, r.target_fen / 1e6]));
+  const head = [[th('机构'), th('项目'), th('目标（万元）'), th('口径说明')]];
+  const rows = [];
+  for (const [b, projects] of Object.entries(ORG_PROJECTS)) {
+    projects.forEach((p, idx) => {
+      const val = existing.has(`${b}|${p}`) ? existing.get(`${b}|${p}`) : '';
+      const desc = p === '合计'
+        ? '机构合计目标（已配置项目目标时可留空，自动汇总）'
+        : '项目维度目标';
+      rows.push(`<tr class="${p === '合计' ? 'subtotal' : ''}">` +
+        (idx === 0 ? `<td rowspan="${projects.length}">${esc(b)}</td>` : '') +
+        `<td>${esc(p)}</td>` +
+        `<td><input class="target-input" data-branch="${esc(b)}" data-project="${esc(p)}" type="number" step="0.01" value="${val}" placeholder="留空不设置"></td>` +
+        `<td style="text-align:left" class="muted">${desc}</td></tr>`);
+    });
+  }
+  $('targetFormTable').innerHTML = buildTable(head, rows);
+}
+function renderTargetList() {
+  const rows = (state.targets || []).map(r =>
+    `<tr><td>${esc(r.period_type)}</td><td>${esc(r.period_key)}</td><td>${esc(r.branch)}</td>` +
+    `<td>${esc(r.project_name)}</td><td>${esc(r.metric)}</td>` +
+    cell((r.target_fen / 1e6).toFixed(2)) + `<td>${esc(r.updated_at)}</td></tr>`
+  ).join('');
+  $('targetListTable').innerHTML = buildTable(
+    [[th('期间类型'), th('期间'), th('机构'), th('项目'), th('口径'), th('目标（万元）'), th('更新时间')]],
+    rows || '<tr><td colspan="7" class="empty">尚未配置常规业务达成目标（27年开局目标已预置）</td></tr>');
+}
+
+/* ============ 网点数配置 ============ */
+function renderOutletForm() {
+  const existing = new Map((state.outletConfig || [])
+    .map(r => [`${r.branch}|${r.project_name}`, r.outlet_count]));
+  const head = [[th('机构'), th('项目'), th('网点数（个）'), th('口径说明')]];
+  const rows = [];
+  for (const [b, projects] of Object.entries(ORG_PROJECTS)) {
+    projects.forEach((p, idx) => {
+      const val = existing.has(`${b}|${p}`) ? existing.get(`${b}|${p}`) : '';
+      const desc = p === '合计'
+        ? '机构合计网点数（已配置项目网点数时可留空，自动汇总）'
+        : '项目维度网点数';
+      rows.push(`<tr class="${p === '合计' ? 'subtotal' : ''}">` +
+        (idx === 0 ? `<td rowspan="${projects.length}">${esc(b)}</td>` : '') +
+        `<td>${esc(p)}</td>` +
+        `<td><input class="outlet-input" data-branch="${esc(b)}" data-project="${esc(p)}" type="number" step="1" min="0" value="${val}" placeholder="留空不设置"></td>` +
+        `<td style="text-align:left" class="muted">${desc}</td></tr>`);
+    });
+  }
+  $('outletConfigFormTable').innerHTML = buildTable(head, rows);
+}
+function renderOutletList() {
+  const rows = (state.outletConfig || []).map(r =>
+    `<tr><td>${esc(r.branch)}</td><td>${esc(r.project_name)}</td>` +
+    cell(r.outlet_count) + `<td>${esc(r.updated_at)}</td></tr>`
+  ).join('');
+  $('outletConfigListTable').innerHTML = buildTable(
+    [[th('机构'), th('项目'), th('网点数（个）'), th('更新时间')]],
+    rows || '<tr><td colspan="4" class="empty">尚未配置网点数（默认按全量去重网点计算）</td></tr>');
+}
+
+/* ============ 事件绑定 ============ */
+function bind() {
+  $('mainTabs').addEventListener('click', e => {
+    const btn = e.target.closest('.tab');
+    if (!btn) return;
+    state.view = btn.dataset.view;
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === btn));
+    ['board','supervision','import','targets','outletConfig'].forEach(v =>
+      $('view' + v[0].toUpperCase() + v.slice(1)).classList.toggle('hidden', v !== state.view));
+    $('filterBar').classList.toggle('hidden', state.view !== 'board');
+    if (state.view === 'targets') { renderTargetForm(); renderTargetList(); }
+    if (state.view === 'outletConfig') { renderOutletForm(); renderOutletList(); }
+  });
+  FILTER_IDS.forEach(id => $(id).addEventListener('change', loadBoard));
+  $('btnReset').addEventListener('click', () => {
+    FILTER_IDS.forEach(id => { if (id !== 'fMetric') $(id).value = ''; });
+    $('fAsOf').value = state.meta?.today || '';
+    loadBoard();
+  });
+  $('unitSelect').addEventListener('change', e => { state.unit = e.target.value; renderAll(); });
+  $('btnRefresh').addEventListener('click', async () => { await loadMeta(); await loadBoard(); });
+  $('granSeg').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    state.granularity = b.dataset.g;
+    document.querySelectorAll('#granSeg button').forEach(x => x.classList.toggle('active', x === b));
+    loadBoard();
+  });
+  $('btnImport').addEventListener('click', async () => {
+    const f = $('impFile').files[0];
+    if (!f) { $('impResult').textContent = '请先选择文件'; return; }
+    $('impResult').textContent = '导入中…';
+    try {
+      const r = await doImport(f, $('impType').value, $('impMode').value);
+      $('impResult').textContent = `导入成功：${r.file_type} 读取 ${r.rows_read} 行，写入 ${r.rows_written} 行`;
+      await loadMeta(); await loadBoard();
+    } catch (e) { $('impResult').textContent = '导入失败：' + e.message; }
+  });
+  $('btnLocalImport').addEventListener('click', async () => {
+    $('localResult').textContent = '导入中…';
+    try {
+      const r = await api('/api/import-local?file_type=' + $('localType').value + '&mode=replace', {method: 'POST'});
+      $('localResult').textContent = `导入成功：${r.path} 读取 ${r.rows_read} 行，写入 ${r.rows_written} 行`;
+      await loadMeta(); await loadBoard();
+    } catch (e) { $('localResult').textContent = '导入失败：' + e.message; }
+  });
+  $('tPeriodType').addEventListener('change', () => { $('tPeriodKey').value = defaultPeriodKey(); renderTargetForm(); });
+  $('tPeriodKey').addEventListener('change', renderTargetForm);
+  $('tMetric').addEventListener('change', renderTargetForm);
+  $('btnSaveTargets').addEventListener('click', async () => {
+    const pt = $('tPeriodType').value, pk = $('tPeriodKey').value.trim(), metric = $('tMetric').value;
+    if (!pk) { $('targetResult').textContent = '请填写期间'; return; }
+    const rows = [...document.querySelectorAll('#targetFormTable input.target-input')]
+      .filter(i => i.value !== '').map(i => ({
+        period_type: pt, period_key: pk, metric,
+        branch: i.dataset.branch, project_name: i.dataset.project,
+        target_wan: Number(i.value),
+      }));
+    if (!rows.length) { $('targetResult').textContent = '请至少填写一个机构/项目目标'; return; }
+    try {
+      const r = await api('/api/targets', {method: 'PUT', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({rows})});
+      $('targetResult').textContent = `已保存 ${r.count} 项目标`;
+      await loadMeta(); await loadBoard();
+    } catch (e) { $('targetResult').textContent = '保存失败：' + e.message; }
+  });
+  $('btnSaveOutletConfig').addEventListener('click', async () => {
+    const rows = [...document.querySelectorAll('#outletConfigFormTable input.outlet-input')]
+      .filter(i => i.value !== '').map(i => ({
+        branch: i.dataset.branch, project_name: i.dataset.project,
+        outlet_count: Number(i.value),
+      }));
+    if (!rows.length) { $('outletConfigResult').textContent = '请至少填写一个机构/项目网点数'; return; }
+    try {
+      const r = await api('/api/outlet-config', {method: 'PUT', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({rows})});
+      $('outletConfigResult').textContent = `已保存 ${r.count} 项网点数配置`;
+      await loadMeta(); await loadBoard();
+    } catch (e) { $('outletConfigResult').textContent = '保存失败：' + e.message; }
+  });
+}
+
+(async function init() {
+  bind();
+  await loadMeta();
+  await loadBoard();
+})();

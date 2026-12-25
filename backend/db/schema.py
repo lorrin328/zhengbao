@@ -1,0 +1,167 @@
+"""SQLite 表结构定义。金额一律以「分」存 INTEGER。"""
+import sqlite3
+from ..config import OPENING_STAGES, OPENING_TARGETS_WAN, WAN_TO_FEN, BRANCHES
+
+SCHEMA_SQL = """
+PRAGMA journal_mode=WAL;
+
+CREATE TABLE IF NOT EXISTS raw_business (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    import_id INTEGER NOT NULL DEFAULT 0,
+    year INTEGER,
+    year_quarter TEXT,
+    year_month TEXT,
+    business_date TEXT NOT NULL,
+    row_hash TEXT,
+    branch TEXT,
+    staff_id TEXT,
+    manager_id TEXT,
+    policy_no TEXT NOT NULL,
+    outlet_name TEXT,
+    broker_company TEXT,
+    project_name TEXT,
+    city TEXT,
+    broker_staff_id TEXT,
+    self_insured_flag TEXT,
+    apply_date TEXT,
+    underwrite_date TEXT,
+    book_date TEXT,
+    product_code TEXT,
+    product_name TEXT,
+    long_short TEXT,
+    pay_years INTEGER,
+    guarantee_years TEXT,
+    pay_mode TEXT,
+    annuity_flag TEXT,
+    social_security_flag TEXT,
+    product_design TEXT,
+    pension_flag TEXT,
+    product_type_raw TEXT,
+    product_kind TEXT,
+    product_category TEXT,
+    product_value_type TEXT,
+    pay_bucket TEXT,
+    qijiao_fen INTEGER NOT NULL DEFAULT 0,
+    zhesuan_fen INTEGER NOT NULL DEFAULT 0,
+    nianhua_guibao_fen INTEGER NOT NULL DEFAULT 0,
+    jiazhi_guibao_fen INTEGER NOT NULL DEFAULT 0,
+    policies INTEGER NOT NULL DEFAULT 0,
+    qijiao_assess_fen INTEGER NOT NULL DEFAULT 0,
+    total_premium_fen INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_biz_date ON raw_business(business_date);
+CREATE INDEX IF NOT EXISTS idx_biz_policy ON raw_business(policy_no);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_biz_hash ON raw_business(row_hash);
+CREATE INDEX IF NOT EXISTS idx_biz_branch_proj ON raw_business(branch, project_name);
+
+CREATE TABLE IF NOT EXISTS raw_hr (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    import_id INTEGER NOT NULL DEFAULT 0,
+    stat_month TEXT NOT NULL,
+    stat_year INTEGER,
+    stat_month_num INTEGER,
+    hire_year INTEGER,
+    hire_month INTEGER,
+    branch TEXT,
+    sales_sequence TEXT,
+    dept_code TEXT,
+    group_code TEXT,
+    rank_name TEXT,
+    level_name TEXT,
+    staff_id TEXT NOT NULL,
+    staff_name TEXT,
+    tenure_bucket TEXT,
+    business_mode TEXT,
+    month_start_hc REAL NOT NULL DEFAULT 0,
+    month_end_hc REAL NOT NULL DEFAULT 0,
+    month_avg_hc REAL NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_hr_month ON raw_hr(stat_month);
+CREATE INDEX IF NOT EXISTS idx_hr_staff ON raw_hr(staff_id, stat_month);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_hr_unique ON raw_hr(stat_month, staff_id, branch, sales_sequence, dept_code, group_code);
+
+CREATE TABLE IF NOT EXISTS target_config (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    period_type TEXT NOT NULL,   -- month / quarter / year
+    period_key TEXT NOT NULL,    -- 2026-12 / 2026-4 / 2026
+    branch TEXT NOT NULL,
+    project_name TEXT NOT NULL DEFAULT '合计',
+    metric TEXT NOT NULL DEFAULT 'qijiao',  -- qijiao / guibao
+    target_fen INTEGER NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_target_key
+    ON target_config(period_type, period_key, branch, project_name, metric);
+
+CREATE TABLE IF NOT EXISTS outlet_config (
+    branch TEXT NOT NULL,
+    project_name TEXT NOT NULL DEFAULT '合计',
+    outlet_count INTEGER NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (branch, project_name)
+);
+
+CREATE TABLE IF NOT EXISTS opening_target (
+    stage TEXT NOT NULL,
+    phase TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    target_fen INTEGER NOT NULL,
+    start_date TEXT NOT NULL,
+    end_date TEXT NOT NULL,
+    PRIMARY KEY (stage, phase, branch)
+);
+
+CREATE TABLE IF NOT EXISTS expense_data (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    import_id INTEGER NOT NULL DEFAULT 0,
+    product_name TEXT NOT NULL,
+    product_code TEXT,
+    total_rate REAL,
+    fixed_rate REAL,
+    var_fee_rate REAL,
+    var_salary_rate REAL,
+    var_service_rate REAL,
+    issue_start TEXT,
+    issue_end TEXT,
+    issue_fee_rate REAL,
+    issue_salary_rate REAL,
+    issue_service_rate REAL,
+    surplus_fee_rate REAL,
+    surplus_salary_rate REAL,
+    surplus_service_rate REAL,
+    hq_surplus_salary REAL,
+    hq_surplus_service REAL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_expense_product ON expense_data(product_name, product_code);
+
+CREATE TABLE IF NOT EXISTS import_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_name TEXT NOT NULL,
+    file_type TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    rows_read INTEGER NOT NULL,
+    rows_written INTEGER NOT NULL,
+    imported_at TEXT NOT NULL,
+    note TEXT
+);
+"""
+
+
+def init_db(conn: sqlite3.Connection) -> None:
+    conn.executescript(SCHEMA_SQL)
+    # 预置 2027 开局督导目标（督导文件附件一，万元 -> 分）
+    for stage, phases in OPENING_STAGES.items():
+        for phase, start, end in phases:
+            key = phase.split("（")[0]
+            targets = OPENING_TARGETS_WAN[stage].get(phase) or OPENING_TARGETS_WAN[stage].get(key, {})
+            for branch in BRANCHES:
+                wan = targets.get(branch)
+                if wan is None:
+                    continue
+                conn.execute(
+                    """INSERT OR REPLACE INTO opening_target
+                       (stage, phase, branch, target_fen, start_date, end_date)
+                       VALUES (?,?,?,?,?,?)""",
+                    (stage, phase, branch, int(round(wan * WAN_TO_FEN)), start, end),
+                )
+    conn.commit()
