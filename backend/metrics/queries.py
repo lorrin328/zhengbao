@@ -664,13 +664,27 @@ def product_analysis(filters: Dict, as_of: str) -> Dict:
 # ============ 七、费用分析 ============
 
 def expense_analysis() -> Dict:
+    from ..validators.checks import EXPENSE_NOTES
     with db_session() as conn:
-        rows = [dict(r) for r in conn.execute("SELECT * FROM expense_data ORDER BY product_name").fetchall()]
+        rows = [dict(r) for r in conn.execute(
+            "SELECT * FROM expense_data ORDER BY product_code, product_name, pay_mode").fetchall()]
         products = [dict(r) for r in conn.execute(
             "SELECT DISTINCT product_name, product_code FROM raw_business "
             "WHERE product_name IS NOT NULL AND product_name <> '' ORDER BY product_name").fetchall()]
-    return _wrap("费用分析", "比率 / 元", {"rows": rows, "productCatalog": products},
-                 "", "expense_data（待导入费用台账）")
+    fields = ("cur_hq_surplus_salary", "cur_hq_surplus_service",
+              "year_hq_surplus_salary", "year_hq_surplus_service")
+    out = []
+    for r in rows:
+        item = {k: v for k, v in r.items() if not k.endswith("_fen")}
+        for k in fields:
+            item[k] = fen_to_yuan(r[f"{k}_fen"])
+        out.append(item)
+    pay_modes = sorted({r["pay_mode"] for r in out if r["pay_mode"]},
+                       key=lambda x: (len(x), x))
+    return _wrap("费用分析", "比率 / 元",
+                 {"rows": out, "payModes": pay_modes, "productCatalog": products,
+                  "notes": EXPENSE_NOTES},
+                 "", "expense_data（费用台账导入模版）")
 
 
 def supervision_alerts(filters: Dict, as_of: str) -> Dict:

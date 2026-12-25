@@ -81,5 +81,10 @@ td.na{color:#b8a3a3}
 .form-row label{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
 .result-box{margin-top:8px;font-size:12px;color:var(--primary-2);min-height:18px}
 .target-input,.outlet-input{width:100px;border:1px solid var(--border-strong);border-radius:4px;padding:3px 6px;text-align:right;font-size:12px}
+.expense-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.expense-tools select,.expense-tools .exp-input{border:1px solid var(--border-strong);border-radius:5px;padding:5px 8px;font-size:12px;background:#fff;color:var(--text)}
+.expense-tools .exp-input{width:180px}
+.btn-sm{padding:5px 10px;font-size:12px;text-decoration:none;display:inline-block}
+#expenseTable td:nth-child(3){text-align:center}
 footer{text-align:center;color:#b59a9a;font-size:11px;padding:18px}
 @media(max-width:1200px){.kpi-grid{grid-template-columns:repeat(4,1fr)}.import-grid{grid-template-columns:1fr}}

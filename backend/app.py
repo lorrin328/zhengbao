@@ -19,9 +19,10 @@ def startup():
         count = conn.execute("SELECT COUNT(*) FROM raw_business").fetchone()[0]
     if count == 0:
         from .config import EXCEL_DIR
-        from .etl.excel_pipeline import import_business, import_hr
+        from .etl.excel_pipeline import import_business, import_expense, import_hr
         if EXCEL_DIR.exists():
-            for kw, fn in (("业务报表", import_business), ("人力报表", import_hr)):
+            for kw, fn in (("业务报表", import_business), ("人力报表", import_hr),
+                           ("费用", import_expense)):
                 cands = [p for p in EXCEL_DIR.glob("*.xlsx") if kw in p.name]
                 if cands:
                     p = max(cands, key=lambda x: x.stat().st_mtime)

@@ -14,8 +14,8 @@ from openpyxl.utils.datetime import from_excel
 from ..config import RESOURCE_PRODUCT_KEYWORDS, WAN_TO_FEN
 from ..db.connection import db_session
 from ..validators.checks import (
-    BUSINESS_HEADERS, HR_HEADERS, is_subtotal, to_fen, to_int, to_text,
-    validate_headers,
+    BUSINESS_HEADERS, HR_HEADERS, is_subtotal, to_fen, to_float, to_int,
+    to_text, validate_expense_headers, validate_headers,
 )
 
 # ============ 派生维度映射 ============
@@ -348,74 +348,93 @@ def import_hr(path: str, file_name: str, mode: str = "incremental") -> Dict:
     return {"rows_read": len(rows), "rows_written": written, "import_id": import_id}
 
 
+def _cell_code(value) -> str:
+    """代码 / 缴费方式：数值型单元格规范为整数文本，避免 '4297.0'。"""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return to_text(value)
+
+
+EXPENSE_COLS = [
+    "import_id", "product_name", "product_code", "pay_mode", "total_rate", "fixed_rate",
+    "var_fee_rate", "var_salary_rate", "var_service_rate", "issue_start", "issue_end",
+    "issue_fee_rate", "issue_salary_rate", "issue_service_rate",
+    "surplus_fee_rate", "surplus_salary_rate", "surplus_service_rate",
+    "cur_hq_surplus_salary_fen", "cur_hq_surplus_service_fen",
+    "year_hq_surplus_salary_fen", "year_hq_surplus_service_fen",
+]
+
+
+def _wan_to_fen(value):
+    """原台账总公司结余费用单位为万元，统一折算为「分」存整数。"""
+    v = to_float(value)
+    return None if v is None else int(round(v * WAN_TO_FEN))
+
+
 def import_expense(path: str, file_name: str) -> Dict:
-    """费用表：需包含「产品名称」「产品代码」列，其余按展现表头字段匹配。"""
+    """费用台账：严格按固定两层表头校验，按「产品 × 缴费方式」整表覆盖。"""
     wb = load_workbook(path, read_only=True, data_only=True)
     try:
         ws = wb.active
         rows = list(ws.iter_rows(values_only=True))
     finally:
         wb.close()
-    header_idx = None
-    for i, r in enumerate(rows[:15]):
-        texts = [to_text(x) for x in r]
-        if "产品名称" in texts and ("产品代码" in texts or "总费用率" in texts):
-            header_idx = i
-            break
-    if header_idx is None:
-        raise ValueError("费用表未找到表头行（需含「产品名称」列）")
-    # 两层表头合并为字段名（仅当存在分组表头时）
-    hdr = [to_text(x) for x in rows[header_idx]]
-    groups = ("变动费用率", "下发费用率", "结余费用率", "总公司结余费用")
-    two_level = any(h in groups for h in hdr)
-    hdr2 = [to_text(x) for x in rows[header_idx + 1]] if (two_level and header_idx + 1 < len(rows)) else []
-    cols = []
-    for i, h in enumerate(hdr):
-        sub = hdr2[i] if i < len(hdr2) else ""
-        cols.append(f"{h}_{sub}" if sub and h in groups else h)
-    idx = {c: i for i, c in enumerate(cols)}
+    if len(rows) < 3:
+        raise ValueError("费用台账为空或表头缺失")
+    validate_expense_headers(rows[0], rows[1])
+
+    def g(r, i):
+        return r[i] if i < len(r) else None
+
     data = []
-    for r in rows[header_idx + (2 if two_level else 1):]:
-        if not any(x is not None and to_text(x) for x in r):
-            continue
-        name = to_text(r[idx["产品名称"]]) if "产品名称" in idx else ""
+    for r in rows[2:]:
+        name = to_text(g(r, 0))
         if not name:
             continue
-        def g(key):
-            return r[idx[key]] if key in idx and idx[key] < len(r) else None
+        code = _cell_code(g(r, 1))
+        pay_mode = _cell_code(g(r, 2))
+        if not code and not pay_mode and name.startswith(
+                ("当前年月总公司结余费用中", "当年即按自然月", "填报说明")):
+            break  # 数据区结束，进入底部口径说明
+        if not code or not pay_mode:
+            raise ValueError(f"费用台账第 {len(data) + 3} 行缺少产品代码或缴费方式：{name}")
         data.append({
+            "import_id": 0,
             "product_name": name,
-            "product_code": to_text(g("产品代码")),
-            "total_rate": g("总费用率"), "fixed_rate": g("固定费用率"),
-            "var_fee_rate": g("变动费用率_手续费率"),
-            "var_salary_rate": g("变动费用率_薪酬激励"),
-            "var_service_rate": g("变动费用率_客服培训"),
-            "issue_start": to_text(g("下发费用率_起始时间")),
-            "issue_end": to_text(g("下发费用率_终止时间")),
-            "issue_fee_rate": g("下发费用率_手续费率"),
-            "issue_salary_rate": g("下发费用率_薪酬激励"),
-            "issue_service_rate": g("下发费用率_客服培训"),
-            "surplus_fee_rate": g("结余费用率_手续费率"),
-            "surplus_salary_rate": g("结余费用率_薪酬激励"),
-            "surplus_service_rate": g("结余费用率_客服培训"),
-            "hq_surplus_salary": g("总公司结余费用_薪酬激励"),
-            "hq_surplus_service": g("总公司结余费用_客服培训"),
+            "product_code": code,
+            "pay_mode": pay_mode,
+            "total_rate": to_float(g(r, 3)),
+            "fixed_rate": to_float(g(r, 4)),
+            "var_fee_rate": to_float(g(r, 5)),
+            "var_salary_rate": to_float(g(r, 6)),
+            "var_service_rate": to_float(g(r, 7)),
+            "issue_start": _cell_code(g(r, 8)),
+            "issue_end": _cell_code(g(r, 9)),
+            "issue_fee_rate": to_float(g(r, 10)),
+            "issue_salary_rate": to_float(g(r, 11)),
+            "issue_service_rate": to_float(g(r, 12)),
+            "surplus_fee_rate": to_float(g(r, 13)),
+            "surplus_salary_rate": to_float(g(r, 14)),
+            "surplus_service_rate": to_float(g(r, 15)),
+            "cur_hq_surplus_salary_fen": _wan_to_fen(g(r, 16)),
+            "cur_hq_surplus_service_fen": _wan_to_fen(g(r, 17)),
+            "year_hq_surplus_salary_fen": _wan_to_fen(g(r, 18)),
+            "year_hq_surplus_service_fen": _wan_to_fen(g(r, 19)),
         })
     with db_session() as conn:
         cur = conn.execute(
             "INSERT INTO import_log(file_name,file_type,mode,rows_read,rows_written,imported_at,note) "
             "VALUES (?,?,?,?,?,?,?)", (file_name, "expense", "replace", len(data), 0,
-                                      datetime.now().isoformat(timespec="seconds"), "")
+                                      datetime.now().isoformat(timespec="seconds"),
+                                      "按产品×缴费方式整表覆盖")
         )
         import_id = cur.lastrowid
         conn.execute("DELETE FROM expense_data")
-        fields = ["product_name", "product_code", "total_rate", "fixed_rate",
-                  "var_fee_rate", "var_salary_rate", "var_service_rate",
-                  "issue_start", "issue_end", "issue_fee_rate", "issue_salary_rate",
-                  "issue_service_rate", "surplus_fee_rate", "surplus_salary_rate",
-                  "surplus_service_rate", "hq_surplus_salary", "hq_surplus_service"]
-        sql = f"INSERT OR REPLACE INTO expense_data (import_id,{','.join(fields)}) VALUES ({','.join(['?']*(len(fields)+1))})"
-        conn.executemany(sql, [[import_id] + [d[f] for f in fields] for d in data])
+        for d in data:
+            d["import_id"] = import_id
+        placeholders = ",".join("?" for _ in EXPENSE_COLS)
+        sql = f"INSERT OR REPLACE INTO expense_data ({','.join(EXPENSE_COLS)}) VALUES ({placeholders})"
+        conn.executemany(sql, [tuple(d[c] for c in EXPENSE_COLS) for d in data])
         conn.execute("UPDATE import_log SET rows_written=? WHERE id=?", (len(data), import_id))
         conn.commit()
     return {"rows_read": len(data), "rows_written": len(data), "import_id": import_id}

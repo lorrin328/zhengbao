@@ -76,7 +76,7 @@ async function loadMeta() {
   const m = state.meta;
   const pl = m.periodLabels || {};
   $('asOf').textContent = `数据截至 ${m.asOf || '—'} · 当前口径 ${pl.month || ''} / ${pl.quarter || ''}`;
-  $('dataCount').textContent = `业务 ${m.counts.business} 条 · 人力 ${m.counts.hr} 条`;
+  $('dataCount').textContent = `业务 ${m.counts.business} 条 · 人力 ${m.counts.hr} 条 · 费用 ${m.counts.expense} 条`;
   // 当前年月/当前年季以系统当前真实日期为准，默认随年月自动滚动
   $('fAsOf').value = m.today || m.asOf || '';
   const fill = (id, values, labels) => {
@@ -316,26 +316,55 @@ function renderProduct(d) {
 
 /* ============ 七、费用分析 ============ */
 function renderExpense(d) {
+  const data = (d && d.data) || {};
+  const all = data.rows || [];
+  const payModes = data.payModes || [];
+  const sel = $('expPayMode');
+  if (sel) {
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">全部缴费方式</option>' +
+      payModes.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+    sel.value = payModes.includes(cur) ? cur : '';
+  }
+  const kw = ($('expSearch')?.value || '').trim().toLowerCase();
+  const mode = $('expPayMode')?.value || '';
+  const rows = all.filter(r =>
+    (!mode || r.pay_mode === mode) &&
+    (!kw || (r.product_name || '').toLowerCase().includes(kw) ||
+     (r.product_code || '').toLowerCase().includes(kw))
+  );
   const head = [
-    [th('产品名称',1,2), th('产品代码',1,2), th('总费用率',1,2), th('固定费用率',1,2),
-     th('变动费用率',3), th('下发费用率',5), th('结余费用率',3), th('总公司结余费用',2)],
+    [th('产品名称',1,2), th('产品代码',1,2), th('缴费方式',1,2), th('总费用率',1,2),
+     th('固定费用率',1,2), th('变动费用率',3), th('下发费用率',5), th('结余费用率',3),
+     th('当前年月总公司结余费用（万元）',2), th('年总公司结余费用（万元）',2)],
     ['手续费率','薪酬激励','客服培训',
      '起始时间','终止时间','手续费率','薪酬激励','客服培训',
-     '手续费率','薪酬激励','客服培训','薪酬激励','客服培训'].map(x => th(x)),
+     '手续费率','薪酬激励','客服培训',
+     '薪酬激励','客服培训','薪酬激励','客服培训'].map(x => th(x)),
   ];
-  const rows = d.data.rows.map(r =>
+  const fmtPct = v => cell(typeof v === 'number' ? (v * 100).toFixed(2) + '%' : '');
+  const fmtTxt = v => cell(esc(v ?? ''));
+  const body = rows.map(r =>
     `<tr><td>${esc(r.product_name)}</td><td>${esc(r.product_code)}</td>` +
-      [r.total_rate, r.fixed_rate, r.var_fee_rate, r.var_salary_rate, r.var_service_rate,
-       r.issue_start, r.issue_end, r.issue_fee_rate, r.issue_salary_rate, r.issue_service_rate,
-       r.surplus_fee_rate, r.surplus_salary_rate, r.surplus_service_rate,
-       r.hq_surplus_salary, r.hq_surplus_service].map(v =>
-         typeof v === 'number' ? cell((v*100).toFixed(2) + '%') : cell(esc(v ?? ''))
-       ).join('') + '</tr>'
+    cell(esc(r.pay_mode)) +
+    [r.total_rate, r.fixed_rate, r.var_fee_rate, r.var_salary_rate,
+     r.var_service_rate].map(fmtPct).join('') +
+    [r.issue_start, r.issue_end].map(fmtTxt).join('') +
+    [r.issue_fee_rate, r.issue_salary_rate, r.issue_service_rate,
+     r.surplus_fee_rate, r.surplus_salary_rate, r.surplus_service_rate].map(fmtPct).join('') +
+    [r.cur_hq_surplus_salary, r.cur_hq_surplus_service,
+     r.year_hq_surplus_salary, r.year_hq_surplus_service].map(v => cell(fmtMoney(v))).join('') +
+    '</tr>'
   ).join('');
-  const empty = d.data.rows.length
-    ? rows
-    : `<tr><td colspan="17" class="empty">费用数据待导入：原始业务报表与人力报表不含费用率字段，可在「数据导入」页导入费用台账后自动展现（产品目录已就绪 ${d.data.productCatalog.length} 款）。</td></tr>`;
-  $('expenseTable').innerHTML = buildTable(head, empty);
+  const emptyMsg = all.length
+    ? '当前筛选条件下无匹配数据'
+    : '费用数据待导入：请在「数据导入」页按「费用台账导入模版」上传，或放入 excel/ 目录后本地导入。';
+  $('expenseTable').innerHTML = buildTable(head, body ||
+    `<tr><td colspan="20" class="empty">${emptyMsg}</td></tr>`);
+  if ($('expenseCount')) $('expenseCount').textContent =
+    `共 ${all.length} 条产品×缴期记录${rows.length !== all.length ? `，当前显示 ${rows.length} 条` : ''}`;
+  if ($('expenseNotes')) $('expenseNotes').innerHTML = (data.notes || [])
+    .map(x => `<div>${esc(x)}</div>`).join('');
 }
 
 /* ============ 27年督导追踪 ============ */
@@ -479,6 +508,8 @@ function bind() {
     loadBoard();
   });
   $('unitSelect').addEventListener('change', e => { state.unit = e.target.value; renderAll(); });
+  $('expSearch').addEventListener('input', () => renderExpense(state.board?.expense));
+  $('expPayMode').addEventListener('change', () => renderExpense(state.board?.expense));
   $('btnRefresh').addEventListener('click', async () => { await loadMeta(); await loadBoard(); });
   $('granSeg').addEventListener('click', e => {
     const b = e.target.closest('button');

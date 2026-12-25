@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>证保经营分析看板</title>
-<link rel="stylesheet" href="/static/style.css?v=5">
+<link rel="stylesheet" href="/static/style.css?v=6">
 <script src="/static/echarts.min.js"></script>
 </head>
 <body>
@@ -145,9 +145,18 @@
   <section class="module" id="mod-expense">
     <div class="module-head">
       <h2><span class="idx">七</span>费用分析</h2>
-      <span class="module-tip">费用率数据需导入费用台账</span>
+      <div class="expense-tools">
+        <input type="text" id="expSearch" placeholder="搜索产品名称 / 代码" class="exp-input">
+        <select id="expPayMode"><option value="">全部缴费方式</option></select>
+        <a class="btn btn-ghost btn-sm" href="/api/templates/expense" download>下载导入模版</a>
+      </div>
     </div>
     <div class="table-scroll" id="expenseTable"></div>
+    <p class="note">数据来自「费用台账」固定表头模版（产品 × 缴费方式），费用率按百分比展示，总公司结余费用金额按万元/元切换；<span id="expenseCount" class="muted"></span></p>
+    <details class="subpanel">
+      <summary>总公司结余费用口径说明</summary>
+      <div class="note-box" id="expenseNotes"></div>
+    </details>
   </section>
 </div>
 
@@ -175,7 +184,7 @@
     <div class="import-grid">
       <div class="import-card">
         <h3>上传固定表头 Excel</h3>
-        <p class="muted">支持业务报表、人力报表、费用台账。业务报表按行指纹去重追加，人力报表按「年月+工号」整月覆盖（自动剔除小计行）。</p>
+        <p class="muted">支持业务报表、人力报表、费用台账。业务报表按行指纹去重追加；人力报表按「年月+工号」整月覆盖（自动剔除小计行）；费用台账按固定两层表头模版校验，按「产品×缴费方式」整表覆盖。<a href="/api/templates/expense" download>下载费用台账导入模版</a></p>
         <div class="form-row">
           <label>文件类型 <select id="impType"><option value="auto">自动识别</option><option value="business">业务报表</option><option value="hr">人力报表</option><option value="expense">费用台账</option></select></label>
           <label>写入模式 <select id="impMode"><option value="incremental">增量合并</option><option value="replace">全量重建</option></select></label>
@@ -190,7 +199,7 @@
         <h3>从 excel 目录本地导入</h3>
         <p class="muted">部署在服务器时，可将 CC 提供的固定表头 Excel 放入项目 <code>excel/</code> 目录后一键重建。</p>
         <div class="form-row">
-          <select id="localType"><option value="business">业务报表</option><option value="hr">人力报表</option></select>
+          <select id="localType"><option value="business">业务报表</option><option value="hr">人力报表</option><option value="expense">费用台账</option></select>
           <button class="btn" id="btnLocalImport">导入最新文件</button>
         </div>
         <div id="localResult" class="result-box"></div>
@@ -232,6 +241,6 @@
 
 <footer>证保工作台 · FastAPI + SQLite + ECharts · 内网免鉴权部署</footer>
 
-<script src="/static/app.js?v=5"></script>
+<script src="/static/app.js?v=6"></script>
 </body>
 </html>

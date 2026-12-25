@@ -17,12 +17,54 @@ HR_HEADERS = [
     "人员姓名", "月末司龄区间", "业务模式名称", "月初在职人力", "月末在职人力",
 ]
 
+# 费用台账固定表头（两层共 20 列，空字符串位置为合并单元格从属列，不校验具体值）
+EXPENSE_HEADERS_TOP = [
+    "产品名称", "产品代码", "缴费方式", "总费用率", "固定费用率",
+    "变动费用率", "", "",
+    "下发费用率", "", "", "", "",
+    "结余费用率", "", "",
+    "当前年月总公司结余费用（单位：万元）", "",
+    "年总公司结余费用（单位：万元）", "",
+]
+EXPENSE_HEADERS_SUB = [
+    "", "", "", "", "",
+    "手续费率", "薪酬激励", "客服培训",
+    "起始时间", "终止时间", "手续费率", "薪酬激励", "客服培训",
+    "手续费率", "薪酬激励", "客服培训",
+    "薪酬激励", "客服培训",
+    "薪酬激励", "客服培训",
+]
+EXPENSE_NOTES = [
+    "当前年月总公司结余费用中各产品各缴期薪酬激励费用=(该产品该缴期下总公司薪酬激励结余费用率*当月该产品该缴期对应的年化规保)之和",
+    "当前年月总公司结余费用中各产品各缴期客服培训费用=（该产品该缴期下总公司客服培训结余费用率*当月该产品该缴期对应的年化规保）之和",
+    "当年即按自然月结余费用之和",
+]
+
 
 def validate_headers(actual: List[str], expected: List[str], label: str) -> None:
     actual_clean = [str(x).strip() if x is not None else "" for x in actual]
     missing = [h for h in expected if h not in actual_clean]
     if missing:
         raise ValueError(f"{label}表头校验失败，缺少必填列：{', '.join(missing)}")
+
+
+def validate_expense_headers(top: List[str], sub: List[str]) -> None:
+    """按位置校验费用台账两层固定表头（兼容合并单元格产生的空位）。"""
+    def clean(r):
+        return [(str(x).strip() if x is not None else "") for x in r]
+    t, s = clean(top), clean(sub)
+    if len(t) < len(EXPENSE_HEADERS_TOP) or len(s) < len(EXPENSE_HEADERS_SUB):
+        raise ValueError(
+            f"费用台账表头校验失败：应为 {len(EXPENSE_HEADERS_TOP)} 列，实际 {max(len(t), len(s))} 列"
+        )
+    for idx, (exp, got) in enumerate(zip(EXPENSE_HEADERS_TOP, t)):
+        if exp and got != exp:
+            col = chr(ord("A") + idx) if idx < 26 else str(idx + 1)
+            raise ValueError(f"费用台账表头校验失败：{col}1 应为「{exp}」，实际「{got}」")
+    for idx, (exp, got) in enumerate(zip(EXPENSE_HEADERS_SUB, s)):
+        if exp and got != exp:
+            col = chr(ord("A") + idx) if idx < 26 else str(idx + 1)
+            raise ValueError(f"费用台账表头校验失败：{col}2 应为「{exp}」，实际「{got}」")
 
 
 def to_fen(value) -> int:
@@ -39,6 +81,23 @@ def to_int(value, default=0) -> int:
         return default
     try:
         return int(float(value))
+    except (TypeError, ValueError):
+        return default
+
+
+def to_float(value, default=None):
+    if value is None or value == "":
+        return default
+    if isinstance(value, str):
+        s = value.strip()
+        if s.endswith("%"):
+            try:
+                return float(s[:-1]) / 100.0
+            except ValueError:
+                return default
+        value = s
+    try:
+        return float(value)
     except (TypeError, ValueError):
         return default
 

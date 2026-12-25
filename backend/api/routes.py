@@ -3,10 +3,12 @@ from datetime import date, datetime
 from typing import Dict, Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
 
 from ..config import WAN_TO_FEN
 from ..db.connection import db_session
 from ..etl.excel_pipeline import import_business, import_expense, import_hr
+from ..etl.template import TEMPLATE_NAME, TEMPLATE_PATH, build_expense_template
 from ..metrics import queries
 
 router = APIRouter(prefix="/api")
@@ -182,6 +184,35 @@ def delete_outlet_config():
     return {"ok": True}
 
 
+@router.get("/templates/expense")
+def download_expense_template():
+    """下载费用台账固定表头导入模版（Excel）。"""
+    if not TEMPLATE_PATH.exists():
+        build_expense_template()
+    return FileResponse(str(TEMPLATE_PATH), filename=TEMPLATE_NAME,
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+def _detect_file_type(path: str, name: str) -> str:
+    if "业务" in name:
+        return "business"
+    if "人力" in name:
+        return "hr"
+    if "费用" in name:
+        return "expense"
+    # 文件名无关键词时按表头探测费用台账
+    from openpyxl import load_workbook
+    wb = load_workbook(path, read_only=True, data_only=True)
+    try:
+        first = next(wb.active.iter_rows(min_row=1, max_row=1, values_only=True), ())
+    finally:
+        wb.close()
+    texts = {str(x).strip() for x in first if x is not None}
+    if "产品名称" in texts and "总费用率" in texts:
+        return "expense"
+    raise HTTPException(400, "无法自动识别文件类型，请显式指定 file_type")
+
+
 @router.post("/import")
 async def upload_import(
     file: UploadFile = File(...),
@@ -194,16 +225,7 @@ async def upload_import(
     with open(tmp, "wb") as f:
         f.write(content)
     try:
-        ftype = file_type
-        if ftype == "auto":
-            if "业务" in name:
-                ftype = "business"
-            elif "人力" in name:
-                ftype = "hr"
-            elif "费用" in name:
-                ftype = "expense"
-            else:
-                raise HTTPException(400, "无法自动识别文件类型，请显式指定 file_type")
+        ftype = _detect_file_type(tmp, name) if file_type == "auto" else file_type
         if ftype == "business":
             res = import_business(tmp, name, mode)
         elif ftype == "hr":

@@ -111,29 +111,6 @@ CREATE TABLE IF NOT EXISTS opening_target (
     PRIMARY KEY (stage, phase, branch)
 );
 
-CREATE TABLE IF NOT EXISTS expense_data (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    import_id INTEGER NOT NULL DEFAULT 0,
-    product_name TEXT NOT NULL,
-    product_code TEXT,
-    total_rate REAL,
-    fixed_rate REAL,
-    var_fee_rate REAL,
-    var_salary_rate REAL,
-    var_service_rate REAL,
-    issue_start TEXT,
-    issue_end TEXT,
-    issue_fee_rate REAL,
-    issue_salary_rate REAL,
-    issue_service_rate REAL,
-    surplus_fee_rate REAL,
-    surplus_salary_rate REAL,
-    surplus_service_rate REAL,
-    hq_surplus_salary REAL,
-    hq_surplus_service REAL
-);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_expense_product ON expense_data(product_name, product_code);
-
 CREATE TABLE IF NOT EXISTS import_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     file_name TEXT NOT NULL,
@@ -147,8 +124,62 @@ CREATE TABLE IF NOT EXISTS import_log (
 """
 
 
+EXPENSE_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS expense_data (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    import_id INTEGER NOT NULL DEFAULT 0,
+    product_name TEXT NOT NULL,
+    product_code TEXT NOT NULL DEFAULT '',
+    pay_mode TEXT NOT NULL DEFAULT '',
+    total_rate REAL,
+    fixed_rate REAL,
+    var_fee_rate REAL,
+    var_salary_rate REAL,
+    var_service_rate REAL,
+    issue_start TEXT,
+    issue_end TEXT,
+    issue_fee_rate REAL,
+    issue_salary_rate REAL,
+    issue_service_rate REAL,
+    surplus_fee_rate REAL,
+    surplus_salary_rate REAL,
+    surplus_service_rate REAL,
+    cur_hq_surplus_salary_fen INTEGER,
+    cur_hq_surplus_service_fen INTEGER,
+    year_hq_surplus_salary_fen INTEGER,
+    year_hq_surplus_service_fen INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_expense_key
+    ON expense_data(product_name, product_code, pay_mode);
+"""
+
+
+def _migrate_expense(conn: sqlite3.Connection) -> None:
+    """v1.0 费用表无「缴费方式」且唯一键按产品，升级为产品×缴期粒度并保留已有行。"""
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(expense_data)").fetchall()}
+    if cols and "pay_mode" in cols and "cur_hq_surplus_salary_fen" in cols:
+        conn.executescript(EXPENSE_TABLE_SQL)  # 确保唯一索引存在
+        return
+    old = [dict(r) for r in conn.execute("SELECT * FROM expense_data").fetchall()] if cols else []
+    if cols:
+        conn.execute("DROP TABLE expense_data")
+    conn.executescript(EXPENSE_TABLE_SQL)
+    keep = ["product_name", "product_code", "total_rate", "fixed_rate",
+            "var_fee_rate", "var_salary_rate", "var_service_rate", "issue_start",
+            "issue_end", "issue_fee_rate", "issue_salary_rate", "issue_service_rate",
+            "surplus_fee_rate", "surplus_salary_rate", "surplus_service_rate"]
+    for r in old:
+        vals = [r.get(k) for k in keep]
+        conn.execute(
+            f"INSERT OR IGNORE INTO expense_data ({','.join(keep)}) "
+            f"VALUES ({','.join('?' for _ in keep)})", vals,
+        )
+    conn.commit()
+
+
 def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA_SQL)
+    _migrate_expense(conn)
     # 预置 2027 开局督导目标（督导文件附件一，万元 -> 分）
     for stage, phases in OPENING_STAGES.items():
         for phase, start, end in phases:
