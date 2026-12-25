@@ -56,7 +56,6 @@ def board(
         "hr": queries.hr_analysis(f, d),
         "outlet": queries.outlet_analysis(f, d),
         "product": queries.product_analysis(f, d),
-        "expense": queries.expense_analysis(),
         "alerts": queries.supervision_alerts(f, d),
     }
 

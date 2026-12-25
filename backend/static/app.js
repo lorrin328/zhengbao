@@ -2,6 +2,7 @@
 const state = {
   meta: null,
   board: null,
+  expense: null,
   granularity: 'month',
   unit: 'wan',
   view: 'board',
@@ -125,8 +126,16 @@ function renderAll() {
   renderHR(b.hr);
   renderOutlet(b.outlet);
   renderProduct(b.product);
-  renderExpense(b.expense);
   renderSupervision(b.opening, b.alerts);
+}
+
+async function loadExpense() {
+  try {
+    state.expense = await api('/api/expense');
+    renderExpense(state.expense);
+  } catch (e) {
+    alert('费用数据加载失败：' + e.message);
+  }
 }
 
 /* ============ 一、业务趋势 ============ */
@@ -495,9 +504,10 @@ function bind() {
     if (!btn) return;
     state.view = btn.dataset.view;
     document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === btn));
-    ['board','supervision','import','targets','outletConfig'].forEach(v =>
+    ['board','supervision','expense','import','targets','outletConfig'].forEach(v =>
       $('view' + v[0].toUpperCase() + v.slice(1)).classList.toggle('hidden', v !== state.view));
     $('filterBar').classList.toggle('hidden', state.view !== 'board');
+    if (state.view === 'expense') loadExpense();
     if (state.view === 'targets') { renderTargetForm(); renderTargetList(); }
     if (state.view === 'outletConfig') { renderOutletForm(); renderOutletList(); }
   });
@@ -507,10 +517,15 @@ function bind() {
     $('fAsOf').value = state.meta?.today || '';
     loadBoard();
   });
-  $('unitSelect').addEventListener('change', e => { state.unit = e.target.value; renderAll(); });
-  $('expSearch').addEventListener('input', () => renderExpense(state.board?.expense));
-  $('expPayMode').addEventListener('change', () => renderExpense(state.board?.expense));
-  $('btnRefresh').addEventListener('click', async () => { await loadMeta(); await loadBoard(); });
+  $('unitSelect').addEventListener('change', e => {
+    state.unit = e.target.value;
+    renderAll();
+    if (state.view === 'expense') renderExpense(state.expense);
+  });
+  $('expSearch').addEventListener('input', () => renderExpense(state.expense));
+  $('expPayMode').addEventListener('change', () => renderExpense(state.expense));
+  $('btnExpenseRefresh').addEventListener('click', loadExpense);
+  $('btnRefresh').addEventListener('click', async () => { await loadMeta(); await loadBoard(); await loadExpense(); });
   $('granSeg').addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -525,7 +540,7 @@ function bind() {
     try {
       const r = await doImport(f, $('impType').value, $('impMode').value);
       $('impResult').textContent = `导入成功：${r.file_type} 读取 ${r.rows_read} 行，写入 ${r.rows_written} 行`;
-      await loadMeta(); await loadBoard();
+      await loadMeta(); await loadBoard(); await loadExpense();
     } catch (e) { $('impResult').textContent = '导入失败：' + e.message; }
   });
   $('btnLocalImport').addEventListener('click', async () => {
@@ -533,7 +548,7 @@ function bind() {
     try {
       const r = await api('/api/import-local?file_type=' + $('localType').value + '&mode=replace', {method: 'POST'});
       $('localResult').textContent = `导入成功：${r.path} 读取 ${r.rows_read} 行，写入 ${r.rows_written} 行`;
-      await loadMeta(); await loadBoard();
+      await loadMeta(); await loadBoard(); await loadExpense();
     } catch (e) { $('localResult').textContent = '导入失败：' + e.message; }
   });
   $('tPeriodType').addEventListener('change', () => { $('tPeriodKey').value = defaultPeriodKey(); renderTargetForm(); });
@@ -576,4 +591,5 @@ function bind() {
   bind();
   await loadMeta();
   await loadBoard();
+  await loadExpense();
 })();

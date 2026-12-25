@@ -33,7 +33,7 @@ h1,h2,h3{margin:0;font-weight:600}
 .hint{font-size:10px;color:#b59a9a;margin-left:4px}
 .filter-group select,.filter-group input,.form-row select,.form-row input{border:1px solid var(--border-strong);border-radius:5px;padding:5px 8px;font-size:13px;background:#fff;color:var(--text);min-width:96px}
 .filter-bar .btn{margin-left:auto}
-main, #viewBoard, #viewSupervision, #viewImport, #viewTargets, #viewOutletConfig{padding:16px 24px 0}
+main, #viewBoard, #viewSupervision, #viewExpense, #viewImport, #viewTargets, #viewOutletConfig{padding:16px 24px 0}
 .module{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:16px;padding:16px 18px}
 .module-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;border-bottom:1px solid var(--border);padding-bottom:10px}
 .module-head h2{font-size:16px;color:var(--primary);display:flex;align-items:center;gap:8px}
