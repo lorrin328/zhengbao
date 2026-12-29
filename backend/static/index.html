@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>证保经营分析看板</title>
-<link rel="stylesheet" href="/static/style.css?v=9">
+<link rel="stylesheet" href="/static/style.css?v=10">
 <script src="/static/echarts.min.js"></script>
 </head>
 <body>
@@ -21,6 +21,12 @@
     <label class="inline-control">金额单位
       <select id="unitSelect"><option value="wan">万元</option><option value="yuan">元</option></select>
     </label>
+    <label class="inline-control">达成口径
+      <select id="fMetric"><option value="qijiao">期交保费</option><option value="guibao">年化规保</option></select>
+    </label>
+    <label class="inline-control">截至日
+      <input type="date" id="fAsOf">
+    </label>
     <button class="btn btn-primary" id="btnRefresh">刷新</button>
   </div>
 </header>
@@ -34,55 +40,14 @@
   <button class="tab" data-view="outletConfig">网点数配置</button>
 </nav>
 
-<section class="filter-bar" id="filterBar">
-  <div class="filter-group">
-    <label>年份<span class="hint">趋势</span></label>
-    <select id="fYear"><option value="">全部</option></select>
-  </div>
-  <div class="filter-group">
-    <label>分公司</label>
-    <select id="fBranch"><option value="">全部</option></select>
-  </div>
-  <div class="filter-group">
-    <label>项目名称</label>
-    <select id="fProject"><option value="">全部</option></select>
-  </div>
-  <div class="filter-group">
-    <label>证券公司</label>
-    <select id="fBroker"><option value="">全部</option></select>
-  </div>
-  <div class="filter-group">
-    <label>产品种类</label>
-    <select id="fKind"><option value="">全部</option></select>
-  </div>
-  <div class="filter-group">
-    <label>产品分类</label>
-    <select id="fCategory"><option value="">全部</option></select>
-  </div>
-  <div class="filter-group">
-    <label>产品类型</label>
-    <select id="fValueType"><option value="">全部</option></select>
-  </div>
-  <div class="filter-group">
-    <label>达成口径</label>
-    <select id="fMetric"><option value="qijiao">期交保费</option><option value="guibao">年化规保</option></select>
-  </div>
-  <div class="filter-group">
-    <label>截至日</label>
-    <input type="date" id="fAsOf">
-  </div>
-  <button class="btn btn-ghost" id="btnReset">重置</button>
-</section>
-
 <div id="viewBoard">
   <!-- 一、当年证保关键指标 -->
   <section class="module" id="mod-key-metrics">
     <div class="module-head">
       <h2><span class="idx">一</span>当年证保关键指标</h2>
-      <span class="module-tip" id="keyMetricsTip">按展现表头固定口径（万元 / 人 / % / 个）</span>
     </div>
     <div class="kpi-grid key-kpi-grid" id="keyKpiGrid"></div>
-    <p class="note">当年开单率/人均产能/网点活动率/网均产能均为月均口径：逐月求和再相除，每月平均在职人力=(当月月初人力+当月月末人力)/2，与下方「人员分析」「网点分析」当年列一致。当年百万专员数按当年年化规保≥100万元的去重工号统计（展现表头该栏口径标注为百分比，按指标名称以个数展示，如需改为占比请确认）。</p>
+    <p class="note">当年开单率/人均产能/网点活动率/网均产能均为月均口径：逐月求和再相除，每月平均在职人力=(当月月初人力+当月月末人力)/2，与下方「人员分析」「网点分析」当年列一致；百万专员/百万网点按当年年化规保≥100万元的去重工号/网点统计。</p>
   </section>
 
   <!-- 二、业务趋势 -->
@@ -97,9 +62,40 @@
         <button data-g="year">年</button>
       </div>
     </div>
+    <div class="trend-filter" id="trendFilter">
+      <div class="filter-group">
+        <label>年份<span class="hint">趋势</span></label>
+        <select id="fYear"><option value="">全部</option></select>
+      </div>
+      <div class="filter-group">
+        <label>分公司</label>
+        <select id="fBranch"><option value="">全部</option></select>
+      </div>
+      <div class="filter-group">
+        <label>项目名称</label>
+        <select id="fProject"><option value="">全部</option></select>
+      </div>
+      <div class="filter-group">
+        <label>证券公司</label>
+        <select id="fBroker"><option value="">全部</option></select>
+      </div>
+      <div class="filter-group">
+        <label>产品种类</label>
+        <select id="fKind"><option value="">全部</option></select>
+      </div>
+      <div class="filter-group">
+        <label>产品分类</label>
+        <select id="fCategory"><option value="">全部</option></select>
+      </div>
+      <div class="filter-group">
+        <label>产品类型</label>
+        <select id="fValueType"><option value="">全部</option></select>
+      </div>
+      <button class="btn btn-ghost" id="btnReset">重置</button>
+    </div>
     <div class="kpi-grid" id="trendKpi"></div>
     <div class="chart-wrap"><div id="trendChart" class="chart"></div></div>
-    <p class="note">当周定义：自然周的每周一至自然周的当周周日为止。趋势筛选：年份（自23年起各自然年）、分公司（广东/浙江/山东/北京）、项目名称、证券公司（中信/广发/银河）、产品种类（分红型/固收型）、产品分类、产品类型（资源型/价值型）。</p>
+    <p class="note">当周定义：自然周的每周一至自然周的当周周日为止。以上筛选仅作用于本板块的保费趋势（年份自23年起、分公司广东/浙江/山东/北京、项目名称、证券公司中信/广发/银河、产品种类分红型/固收型、产品分类、产品类型资源型/价值型）。</p>
   </section>
 
   <!-- 三、业务达成情况 -->
@@ -256,6 +252,6 @@
 
 <footer>证保工作台 · FastAPI + SQLite + ECharts · 内网免鉴权部署</footer>
 
-<script src="/static/app.js?v=9"></script>
+<script src="/static/app.js?v=10"></script>
 </body>
 </html>

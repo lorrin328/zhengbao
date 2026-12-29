@@ -9,7 +9,9 @@ const state = {
 };
 
 const $ = (id) => document.getElementById(id);
-const FILTER_IDS = ['fYear', 'fBranch', 'fProject', 'fBroker', 'fKind', 'fCategory', 'fValueType', 'fMetric', 'fAsOf'];
+// 趋势下拉仅作用于「业务趋势」板块；达成口径与截至日为全局控制
+const TREND_FILTER_IDS = ['fYear', 'fBranch', 'fProject', 'fBroker', 'fKind', 'fCategory', 'fValueType'];
+const GLOBAL_FILTER_IDS = ['fMetric', 'fAsOf'];
 
 function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -61,15 +63,21 @@ async function api(url, opts) {
   return j;
 }
 
-function currentFilters() {
-  const get = (id) => ($(id)?.value || '').trim();
+function getVal(id) {
+  return ($(id)?.value || '').trim();
+}
+function boardFilters() {
   return {
-    as_of: get('fAsOf') || state.meta?.asOf || '',
-    branch: get('fBranch'), project: get('fProject'), broker: get('fBroker'),
-    product_kind: get('fKind'), product_category: get('fCategory'),
-    product_value_type: get('fValueType'), metric: get('fMetric'),
-    year: get('fYear'), granularity: state.granularity,
+    as_of: getVal('fAsOf') || state.meta?.asOf || '',
+    metric: getVal('fMetric'),
   };
+}
+function trendFilters() {
+  const f = {as_of: getVal('fAsOf') || state.meta?.asOf || '', granularity: state.granularity};
+  const map = {fYear: 'year', fBranch: 'branch', fProject: 'project', fBroker: 'broker',
+               fKind: 'product_kind', fCategory: 'product_category', fValueType: 'product_value_type'};
+  TREND_FILTER_IDS.forEach(id => { f[map[id]] = getVal(id); });
+  return f;
 }
 
 async function loadMeta() {
@@ -103,13 +111,16 @@ async function loadMeta() {
   renderOutletList();
 }
 
+function qsOf(f) {
+  return new URLSearchParams(Object.entries(f).filter(([,v]) => v !== '')).toString();
+}
+
 async function loadBoard() {
-  const f = currentFilters();
-  const qs = new URLSearchParams(Object.entries(f).filter(([,v]) => v !== '')).toString();
   $('btnRefresh').textContent = '加载中…';
   try {
-    state.board = await api('/api/board?' + qs);
+    state.board = await api('/api/board?' + qsOf(boardFilters()));
     renderAll();
+    await loadTrend();
   } catch (e) {
     alert('加载失败：' + e.message);
   } finally {
@@ -117,11 +128,19 @@ async function loadBoard() {
   }
 }
 
+async function loadTrend() {
+  try {
+    state.trend = await api('/api/trend?' + qsOf(trendFilters()));
+    renderTrend(state.trend);
+  } catch (e) {
+    alert('趋势加载失败：' + e.message);
+  }
+}
+
 function renderAll() {
   const b = state.board;
   if (!b) return;
   renderKeyMetrics(b.keyMetrics);
-  renderTrend(b.trend);
   renderAchievement(b.achievement);
   renderOpening(b.opening);
   renderHR(b.hr);
@@ -154,7 +173,7 @@ function renderKeyMetrics(d) {
   };
   $('keyKpiGrid').innerHTML = items.map(it =>
     `<div class="kpi"><div class="k-label">${esc(it.name)}</div>` +
-    `<div class="k-val">${fmt(it)}</div><div class="k-spec">${esc(it.spec)}</div></div>`
+    `<div class="k-val">${fmt(it)}</div></div>`
   ).join('');
 }
 
@@ -526,20 +545,21 @@ function bind() {
     document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === btn));
     ['board','supervision','expense','import','targets','outletConfig'].forEach(v =>
       $('view' + v[0].toUpperCase() + v.slice(1)).classList.toggle('hidden', v !== state.view));
-    $('filterBar').classList.toggle('hidden', state.view !== 'board');
     if (state.view === 'expense') loadExpense();
     if (state.view === 'targets') { renderTargetForm(); renderTargetList(); }
     if (state.view === 'outletConfig') { renderOutletForm(); renderOutletList(); }
   });
-  FILTER_IDS.forEach(id => $(id).addEventListener('change', loadBoard));
+  // 趋势下拉与时间粒度只刷新业务趋势；达成口径/截至日刷新全看板
+  TREND_FILTER_IDS.forEach(id => $(id).addEventListener('change', loadTrend));
+  GLOBAL_FILTER_IDS.forEach(id => $(id).addEventListener('change', loadBoard));
   $('btnReset').addEventListener('click', () => {
-    FILTER_IDS.forEach(id => { if (id !== 'fMetric') $(id).value = ''; });
-    $('fAsOf').value = state.meta?.today || '';
-    loadBoard();
+    TREND_FILTER_IDS.forEach(id => { $(id).value = ''; });
+    loadTrend();
   });
   $('unitSelect').addEventListener('change', e => {
     state.unit = e.target.value;
     renderAll();
+    if (state.trend) renderTrend(state.trend);
     if (state.view === 'expense') renderExpense(state.expense);
   });
   $('expSearch').addEventListener('input', () => renderExpense(state.expense));
@@ -551,7 +571,7 @@ function bind() {
     if (!b) return;
     state.granularity = b.dataset.g;
     document.querySelectorAll('#granSeg button').forEach(x => x.classList.toggle('active', x === b));
-    loadBoard();
+    loadTrend();
   });
   $('btnImport').addEventListener('click', async () => {
     const f = $('impFile').files[0];
