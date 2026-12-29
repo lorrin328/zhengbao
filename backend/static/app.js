@@ -171,10 +171,12 @@ function renderKeyMetrics(d) {
     if (it.kind === 'rate2') return (v * 100).toFixed(2) + '%';
     return Number(v).toLocaleString('zh-CN', {maximumFractionDigits: 2});
   };
-  $('keyKpiGrid').innerHTML = items.map(it =>
-    `<div class="kpi"><div class="k-label">${esc(it.name)}</div>` +
-    `<div class="k-val">${fmt(it)}</div></div>`
-  ).join('');
+  const unitOf = (kind) => ({money: '万元', int: '个'}[kind] || '');
+  $('keyKpiGrid').innerHTML = items.map(it => {
+    const hasVal = it.value !== null && it.value !== undefined && !Number.isNaN(it.value);
+    return `<div class="kpi"><div class="k-label">${esc(it.name)}</div>` +
+      `<div class="k-val">${fmt(it)}${hasVal ? `<span class="k-unit">${unitOf(it.kind)}</span>` : ''}</div></div>`;
+  }).join('');
 }
 
 /* ============ 二、业务趋势 ============ */
