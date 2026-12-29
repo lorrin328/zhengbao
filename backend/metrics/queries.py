@@ -177,7 +177,51 @@ def _wrap(metric: str, unit: str, data, as_of: str, source: str = "raw_business 
     }
 
 
-# ============ 一、业务趋势 ============
+# ============ 一、当年证保关键指标 ============
+
+def key_metrics(filters: Dict, as_of: str) -> Dict:
+    """对齐展现表头第 3–4 行 8 项关键指标。
+
+    公式全部复用下方各板块「证保合计」行的既有口径，保证与明细表一致；
+    「当年百万专员数」按当年年化规保≥100万元的去重工号统计（同百万网点金额口径）。
+    """
+    d = _parse_d(as_of)
+    wins = _windows(d)
+    t = trend(filters, as_of, "month")["data"]
+    h = hr_analysis(filters, as_of)["data"]
+    o = outlet_analysis(filters, as_of)["data"]
+
+    def total_row(rows):
+        return next((r for r in rows if r.get("summary") == "证保合计"), None)
+
+    hr_tot = total_row(h["rows"])
+    out_tot = total_row(o["rows"])
+    hr_m = (hr_tot or {}).get("periods", {}).get("month", {})
+    hr_y = (hr_tot or {}).get("periods", {}).get("year", {})
+    out_y = (out_tot or {}).get("periods", {}).get("year", {})
+
+    # 当年百万专员：按工号汇总当年年化规保，≥100万元（1亿分）
+    by_staff = defaultdict(int)
+    for r in fetch_business(filters):
+        if _in_window(r["business_date"], wins["year"]) and r["staff_id"]:
+            by_staff[r["staff_id"]] += r["nianhua_guibao_fen"]
+    million_staff = sum(1 for v in by_staff.values() if v >= 100 * 1_000_000)
+
+    items = [
+        {"name": "当年期交保费", "spec": "用万元", "kind": "money", "value": t["kpi"].get("当年期交")},
+        {"name": "当前在职人力", "spec": "用人数", "kind": "int", "value": hr_m.get("headcount")},
+        {"name": "当年人员开单率", "spec": "用百分比", "kind": "rate1", "value": hr_y.get("activeRate")},
+        {"name": "当年人均产能", "spec": "用万元，小数点后2位", "kind": "money", "value": hr_y.get("perCapita")},
+        {"name": "当年网点活动率", "spec": "用百分比，百分比后2位", "kind": "rate2", "value": out_y.get("activeRate")},
+        {"name": "当年网均产能", "spec": "用万元，小数点后2位", "kind": "money", "value": out_y.get("avgOutletProd")},
+        {"name": "当年百万专员数", "spec": "用个数", "kind": "int", "value": million_staff},
+        {"name": "当年百万网点数", "spec": "用个数", "kind": "int", "value": out_y.get("millionOutlets")},
+    ]
+    return _wrap("当年证保关键指标", "万元 / 人 / % / 个",
+                 {"items": items}, as_of)
+
+
+# ============ 二、业务趋势 ============
 
 def trend(filters: Dict, as_of: str, granularity: str = "month") -> Dict:
     rows = fetch_business(filters)
@@ -304,7 +348,7 @@ def _active_outlets(rows: List[Dict], win: Tuple[str, str]) -> set:
             and r["policies"] > 0}
 
 
-# ============ 二、业务达成情况 ============
+# ============ 三、业务达成情况 ============
 
 def _get_targets(period_type: str, period_key: str, metric: str) -> Dict[Tuple[str, str], int]:
     with db_session() as conn:
@@ -367,7 +411,7 @@ def achievement(filters: Dict, as_of: str, metric: str = "qijiao") -> Dict:
                   "targetConfigured": sum(len(v) for v in targets.values())}, as_of)
 
 
-# ============ 三、27年首战业务达成情况 ============
+# ============ 四、27年首战业务达成情况 ============
 
 def opening(filters: Dict, as_of: str) -> Dict:
     """27 年首战三窗口达成 + 督导分阶段追踪。目标来自 2027 督导安排附件一。"""
@@ -446,7 +490,7 @@ def opening(filters: Dict, as_of: str) -> Dict:
                   "rules": SUPERVISION_RULES}, as_of, "raw_business + 2027督导安排v1.1")
 
 
-# ============ 四、人员分析 ============
+# ============ 五、人员分析 ============
 
 def _hr_headcount(hr_rows: List[Dict], win: Tuple[str, str], scope: Tuple[str, str],
                   mode: str = "avg") -> Optional[float]:
@@ -526,7 +570,7 @@ def hr_analysis(filters: Dict, as_of: str) -> Dict:
                  "raw_business + raw_hr（已剔除小计行）")
 
 
-# ============ 五、网点分析 ============
+# ============ 六、网点分析 ============
 
 def _load_outlet_config() -> Dict[Tuple[str, str], int]:
     with db_session() as conn:
@@ -617,7 +661,7 @@ def outlet_analysis(filters: Dict, as_of: str) -> Dict:
                   "outletConfigured": len(cfg)}, as_of)
 
 
-# ============ 六、产品分析 ============
+# ============ 七、产品分析 ============
 
 def product_analysis(filters: Dict, as_of: str) -> Dict:
     d = _parse_d(as_of)
@@ -661,7 +705,7 @@ def product_analysis(filters: Dict, as_of: str) -> Dict:
                   "valueBuckets": val_buckets, "allBuckets": all_buckets}, as_of)
 
 
-# ============ 七、费用分析 ============
+# ============ 费用分析（独立视图） ============
 
 def expense_analysis() -> Dict:
     from ..validators.checks import EXPENSE_NOTES

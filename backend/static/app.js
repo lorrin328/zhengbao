@@ -120,6 +120,7 @@ async function loadBoard() {
 function renderAll() {
   const b = state.board;
   if (!b) return;
+  renderKeyMetrics(b.keyMetrics);
   renderTrend(b.trend);
   renderAchievement(b.achievement);
   renderOpening(b.opening);
@@ -138,7 +139,26 @@ async function loadExpense() {
   }
 }
 
-/* ============ 一、业务趋势 ============ */
+/* ============ 一、当年证保关键指标 ============ */
+function renderKeyMetrics(d) {
+  const items = (d && d.data && d.data.items) || [];
+  const fmt = (it) => {
+    const v = it.value;
+    if (v === null || v === undefined || Number.isNaN(v)) return '<span class="na">—</span>';
+    if (it.kind === 'money') {
+      return (v / 10000).toLocaleString('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    }
+    if (it.kind === 'rate1') return (v * 100).toFixed(1) + '%';
+    if (it.kind === 'rate2') return (v * 100).toFixed(2) + '%';
+    return Number(v).toLocaleString('zh-CN', {maximumFractionDigits: 2});
+  };
+  $('keyKpiGrid').innerHTML = items.map(it =>
+    `<div class="kpi"><div class="k-label">${esc(it.name)}</div>` +
+    `<div class="k-val">${fmt(it)}</div><div class="k-spec">${esc(it.spec)}</div></div>`
+  ).join('');
+}
+
+/* ============ 二、业务趋势 ============ */
 let _trendResizeBound = false;
 function _bindTrendResize() {
   if (_trendResizeBound) return;
@@ -181,7 +201,7 @@ function renderTrend(d) {
   requestAnimationFrame(() => chart.resize());
 }
 
-/* ============ 二、业务达成情况 ============ */
+/* ============ 三、业务达成情况 ============ */
 function renderAchievement(d) {
   const pl = d.data.periodLabels || {};
   const head = [
@@ -204,7 +224,7 @@ function renderAchievement(d) {
     : '目标待配置，可在「目标配置」页按机构×项目录入（达成率不默认 0%）';
 }
 
-/* ============ 三、27年首战业务达成情况 ============ */
+/* ============ 四、27年首战业务达成情况 ============ */
 function renderOpening(d) {
   // 严格对齐 Excel 第16–17行：机构(A)、项目(B) + 3 个窗口各 4 列(C~N)，共 14 列
   const head = [
@@ -253,7 +273,7 @@ function renderStages(stages, elId) {
   $(elId).innerHTML = buildTable(head, rows);
 }
 
-/* ============ 四、人员分析 ============ */
+/* ============ 五、人员分析 ============ */
 function renderHR(d) {
   const metrics = ['人力数','开单人力','开单率','开单率同比','人均产能','人均产能同比','开单人产'];
   const pl = d.data.periodLabels || {};
@@ -277,7 +297,7 @@ function renderHR(d) {
   $('hrTable').innerHTML = buildTable(head, rows);
 }
 
-/* ============ 五、网点分析 ============ */
+/* ============ 六、网点分析 ============ */
 function renderOutlet(d) {
   const metrics = ['活动网点','网点活动率','网点活动率同比','活动网点产能','网均产能','网均产能同比','百万网点数'];
   const pl = d.data.periodLabels || {};
@@ -303,7 +323,7 @@ function renderOutlet(d) {
   $('outletTable').innerHTML = buildTable(head, rows);
 }
 
-/* ============ 六、产品分析 ============ */
+/* ============ 七、产品分析 ============ */
 function renderProduct(d) {
   const valBuckets = d.data.valueBuckets || ['趸交','3年','5年','6年','10年','15年及以上'];
   const allBuckets = d.data.allBuckets || valBuckets;
@@ -323,7 +343,7 @@ function renderProduct(d) {
   $('productTable').innerHTML = buildTable(head, rows);
 }
 
-/* ============ 七、费用分析 ============ */
+/* ============ 费用分析（独立视图） ============ */
 function renderExpense(d) {
   const data = (d && d.data) || {};
   const all = data.rows || [];

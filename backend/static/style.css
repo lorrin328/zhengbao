@@ -47,6 +47,10 @@ main, #viewBoard, #viewSupervision, #viewExpense, #viewImport, #viewTargets, #vi
 .kpi{background:var(--head3);border:1px solid var(--border);border-radius:6px;padding:10px 12px}
 .kpi .k-label{font-size:12px;color:var(--muted)}
 .kpi .k-val{font-size:18px;font-weight:600;color:var(--primary);margin-top:4px;white-space:nowrap}
+.key-kpi-grid{margin-bottom:8px}
+.key-kpi-grid .kpi{background:linear-gradient(180deg,#fff,#fdf0f0);border-color:var(--border-strong)}
+.key-kpi-grid .kpi .k-val{font-size:20px}
+.key-kpi-grid .kpi .k-spec{font-size:11px;color:var(--muted);margin-top:5px;padding-top:4px;border-top:1px dashed var(--border)}
 .chart-wrap{width:100%;min-width:0}
 .chart{width:100%;height:340px}
 .note{font-size:12px;color:var(--muted);margin:10px 0 0;line-height:1.6}

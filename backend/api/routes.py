@@ -50,6 +50,7 @@ def board(
     f_trend = {**f, **_filters(year=year)}
     return {
         "meta": {"asOf": d, "dataSource": "SQLite + Excel 导入管道"},
+        "keyMetrics": queries.key_metrics(f, d),
         "trend": queries.trend(f_trend, d, granularity),
         "achievement": queries.achievement(f, d, metric),
         "opening": queries.opening(f, d),
@@ -62,6 +63,12 @@ def board(
 
 def _query_filters(request: Request, exclude=()) -> Dict:
     return {k: v for k, v in request.query_params.items() if k not in exclude and v}
+
+
+@router.get("/key-metrics")
+def get_key_metrics(request: Request):
+    q = dict(request.query_params)
+    return queries.key_metrics(_query_filters(request, ("as_of",)), _as_of(q.get("as_of")))
 
 
 @router.get("/trend")
