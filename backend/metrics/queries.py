@@ -182,8 +182,9 @@ def _wrap(metric: str, unit: str, data, as_of: str, source: str = "raw_business 
 def key_metrics(filters: Dict, as_of: str) -> Dict:
     """对齐展现表头第 3–4 行 8 项关键指标。
 
-    公式全部复用下方各板块「证保合计」行的既有口径，保证与明细表一致；
-    「当年百万专员数」按当年年化规保≥100万元的去重工号统计（同百万网点金额口径）。
+    公式全部复用下方各板块「证保合计」行，保证与明细表一致：
+    - 当年人员开单率 / 人均产能 / 网点活动率 / 网均产能均为月均口径（逐月求和再相除）；
+    - 「当年百万专员数」按当年年化规保≥100万元的去重工号统计（同百万网点金额口径）。
     """
     d = _parse_d(as_of)
     wins = _windows(d)
@@ -346,6 +347,47 @@ def _active_outlets(rows: List[Dict], win: Tuple[str, str]) -> set:
     return {r["outlet_name"] for r in rows
             if _in_window(r["business_date"], win) and r["outlet_name"]
             and r["policies"] > 0}
+
+
+# ============ 月均口径（当年四项指标） ============
+
+def _month_windows(win: Tuple[str, str]) -> List[Tuple[str, str]]:
+    """把期间按自然月拆成月度窗口，首尾按 win 截断。"""
+    start, end = _parse_d(win[0]), _parse_d(win[1])
+    out = []
+    cur = date(start.year, start.month, 1)
+    while cur <= end:
+        nxt = date(cur.year + (cur.month == 12), (cur.month % 12) + 1, 1)
+        m_end = nxt - timedelta(days=1)
+        out.append((max(cur, start).isoformat(), min(m_end, end).isoformat()))
+        cur = nxt
+    return out
+
+
+def _monthly_staff(rows: List[Dict], wins: List[Tuple[str, str]]) -> int:
+    """各月开单人力之和（每月按当月去重工号计）。"""
+    return sum(len(_active_staff(rows, w)) for w in wins)
+
+
+def _monthly_outlets(rows: List[Dict], wins: List[Tuple[str, str]]) -> int:
+    """各月活动网点之和（每月按当月去重网点计）。"""
+    return sum(len(_active_outlets(rows, w)) for w in wins)
+
+
+def _monthly_qijiao(rows: List[Dict], wins: List[Tuple[str, str]]) -> int:
+    """各月期交保费之和（分）。"""
+    return sum(sum(r["qijiao_fen"] for r in rows if _in_window(r["business_date"], w))
+               for w in wins)
+
+
+def _monthly_hc(hr_rows: List[Dict], wins: List[Tuple[str, str]],
+                pairs: Optional[List[Tuple[str, str]]],
+                scope: Tuple[str, str]) -> Optional[float]:
+    """各月平均在职人力之和；每月平均在职人力 = (当月月初人力 + 当月月末人力) / 2。"""
+    vals = [(_group_headcount(hr_rows, w, pairs, "avg") if pairs is not None
+             else _hr_headcount(hr_rows, w, scope, "avg")) for w in wins]
+    vals = [v for v in vals if v is not None]
+    return sum(vals) if vals else None
 
 
 # ============ 三、业务达成情况 ============
@@ -541,6 +583,28 @@ def hr_analysis(filters: Dict, as_of: str) -> Dict:
             item["summary"] = summary
         for ptype, wkey, prevkey in periods:
             cur_win, prev_win = wins[wkey], wins[prevkey]
+            if ptype == "year":
+                # 当年统一月均口径：Σ每月开单人力 / Σ每月平均在职人力
+                # 每月平均在职人力 = (当月月初人力 + 当月月末人力) / 2
+                cw, pw = _month_windows(cur_win), _month_windows(prev_win)
+                gp = pairs if summary else None
+                hc_s = _monthly_hc(hr, cw, gp, (b, p))
+                hc_p = _monthly_hc(hr, pw, gp, (b, p))
+                st_s, st_p = _monthly_staff(rs, cw), _monthly_staff(rs, pw)
+                q_s, q_p = _monthly_qijiao(rs, cw), _monthly_qijiao(rs, pw)
+                n = len(cw)
+                cur_rate, prev_rate = rate(st_s, hc_s), rate(st_p, hc_p)
+                pc, pc_prev = safe_divide(q_s, hc_s), safe_divide(q_p, hc_p)
+                item["periods"][ptype] = {
+                    "headcount": None if hc_s is None else round(hc_s / n, 2),
+                    "activeStaff": round(st_s / n, 2),
+                    "activeRate": cur_rate,
+                    "activeRateYoY": pp_diff(cur_rate, prev_rate),
+                    "perCapita": fen_to_yuan(pc) if pc is not None else None,
+                    "perCapitaYoY": yoy(pc, pc_prev) if pc is not None and pc_prev is not None else None,
+                    "activePerCapita": fen_to_yuan(safe_divide(q_s, st_s)),
+                }
+                continue
             mode = "current" if ptype == "month" else "avg"
             hc = (_group_headcount(hr, cur_win, pairs, mode) if summary
                   else _hr_headcount(hr, cur_win, (b, p), mode))
@@ -633,16 +697,35 @@ def outlet_analysis(filters: Dict, as_of: str) -> Dict:
         for ptype, wkey, prevkey in periods:
             cur_win, prev_win = wins[wkey], wins[prevkey]
             cur_sel = [r for r in rs if _in_window(r["business_date"], cur_win)]
-            prev_sel = [r for r in rs if _in_window(r["business_date"], prev_win)]
-            active = _active_outlets(rs, cur_win)
-            active_prev = _active_outlets(rs, prev_win)
-            q = sum(r["qijiao_fen"] for r in cur_sel)
-            q_prev = sum(r["qijiao_fen"] for r in prev_sel)
             by_outlet = defaultdict(int)
             for r in cur_sel:
                 if r["outlet_name"]:
                     by_outlet[r["outlet_name"]] += r["nianhua_guibao_fen"]
             million = sum(1 for v in by_outlet.values() if v >= 100 * 1_000_000)  # 100万元 = 1亿分
+            if ptype == "year":
+                # 当年统一月均口径：Σ每月活动网点 / Σ每月网点数，Σ每月期交 / Σ每月网点数
+                cw, pw = _month_windows(cur_win), _month_windows(prev_win)
+                n = len(cw)
+                act_s, act_p = _monthly_outlets(rs, cw), _monthly_outlets(rs, pw)
+                q_s, q_p = _monthly_qijiao(rs, cw), _monthly_qijiao(rs, pw)
+                den, den_p = count * n, count * n
+                cur_rate, prev_rate = rate(act_s, den), rate(act_p, den_p)
+                ap, ap_prev = safe_divide(q_s, den), safe_divide(q_p, den_p)
+                item["periods"][ptype] = {
+                    "activeOutlets": round(act_s / n, 2),
+                    "activeRate": cur_rate,
+                    "activeRateYoY": pp_diff(cur_rate, prev_rate),
+                    "activeOutletProd": fen_to_yuan(safe_divide(q_s, act_s)),
+                    "avgOutletProd": fen_to_yuan(ap),
+                    "avgOutletProdYoY": yoy(ap, ap_prev) if ap is not None and ap_prev is not None else None,
+                    "millionOutlets": million,
+                }
+                continue
+            prev_sel = [r for r in rs if _in_window(r["business_date"], prev_win)]
+            active = _active_outlets(rs, cur_win)
+            active_prev = _active_outlets(rs, prev_win)
+            q = sum(r["qijiao_fen"] for r in cur_sel)
+            q_prev = sum(r["qijiao_fen"] for r in prev_sel)
             cur_rate = rate(len(active), count)
             prev_rate = rate(len(active_prev), count)
             item["periods"][ptype] = {
