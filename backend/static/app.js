@@ -303,7 +303,7 @@ function renderHR(d) {
      th(pl.month || '当前年月',7), th(pl.quarter || '当前年季',7), th(pl.year || '当年',7)],
     [...Array(3).fill(metrics).flat().map(x => th(x))],
   ];
-  $('hrTip').textContent = '人力数：当前年月=当月月末在职人力，当前年季/当年=期间各月(月初+月末)/2的平均值；当年开单率=各月开单人力之和/各月平均在职人力之和，当年人均产能=当年期交之和/各月平均在职人力之和';
+  $('hrTip').textContent = '人力数：当前年月=当月月末在职人力，当前年季/当年=期间各月(月初+月末)/2的平均值；当季/当年开单率=各月开单人力之和/各月平均在职人力之和，当季/当年人均产能=期间期交之和/各月平均在职人力之和';
   const rows = d.data.rows.map(r => {
     const p = (k) => {
       const x = r.periods[k];
@@ -330,7 +330,7 @@ function renderOutlet(d) {
   $('outletTip').textContent = (d.data.outletConfigured
     ? `网点数已按「网点数配置」页口径（${d.data.outletConfigured} 项）`
     : '网点数默认取全量去重网点，可在「网点数配置」页按机构×项目修正') +
-    '；当年网点活动率=各月活动网点之和/各月网点数之和，当年网均产能=当年期交之和/各月网点数之和；百万网点=年化规保≥100万元';
+    '；当季/当年网点活动率=各月活动网点之和/各月网点数之和，当季/当年网均产能=期间期交之和/各月网点数之和；百万网点=期交保费≥100万元';
   const rows = d.data.rows.map(r => {
     const p = (k) => {
       const x = r.periods[k];

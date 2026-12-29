@@ -184,7 +184,7 @@ def key_metrics(filters: Dict, as_of: str) -> Dict:
 
     公式全部复用下方各板块「证保合计」行，保证与明细表一致：
     - 当年人员开单率 / 人均产能 / 网点活动率 / 网均产能均为月均口径（逐月求和再相除）；
-    - 「当年百万专员数」按当年年化规保≥100万元的去重工号统计（同百万网点金额口径）。
+    - 「当年百万专员数」「当年百万网点数」均按当年期交保费≥100万元的去重工号/网点统计。
     """
     d = _parse_d(as_of)
     wins = _windows(d)
@@ -201,11 +201,11 @@ def key_metrics(filters: Dict, as_of: str) -> Dict:
     hr_y = (hr_tot or {}).get("periods", {}).get("year", {})
     out_y = (out_tot or {}).get("periods", {}).get("year", {})
 
-    # 当年百万专员：按工号汇总当年年化规保，≥100万元（1亿分）
+    # 当年百万专员：按工号汇总当年期交保费，≥100万元（1亿分）
     by_staff = defaultdict(int)
     for r in fetch_business(filters):
         if _in_window(r["business_date"], wins["year"]) and r["staff_id"]:
-            by_staff[r["staff_id"]] += r["nianhua_guibao_fen"]
+            by_staff[r["staff_id"]] += r["qijiao_fen"]
     million_staff = sum(1 for v in by_staff.values() if v >= 100 * 1_000_000)
 
     items = [
@@ -583,8 +583,8 @@ def hr_analysis(filters: Dict, as_of: str) -> Dict:
             item["summary"] = summary
         for ptype, wkey, prevkey in periods:
             cur_win, prev_win = wins[wkey], wins[prevkey]
-            if ptype == "year":
-                # 当年统一月均口径：Σ每月开单人力 / Σ每月平均在职人力
+            if ptype in ("quarter", "year"):
+                # 当季/当年统一月均口径：Σ每月开单人力 / Σ每月平均在职人力
                 # 每月平均在职人力 = (当月月初人力 + 当月月末人力) / 2
                 cw, pw = _month_windows(cur_win), _month_windows(prev_win)
                 gp = pairs if summary else None
@@ -700,10 +700,10 @@ def outlet_analysis(filters: Dict, as_of: str) -> Dict:
             by_outlet = defaultdict(int)
             for r in cur_sel:
                 if r["outlet_name"]:
-                    by_outlet[r["outlet_name"]] += r["nianhua_guibao_fen"]
+                    by_outlet[r["outlet_name"]] += r["qijiao_fen"]
             million = sum(1 for v in by_outlet.values() if v >= 100 * 1_000_000)  # 100万元 = 1亿分
-            if ptype == "year":
-                # 当年统一月均口径：Σ每月活动网点 / Σ每月网点数，Σ每月期交 / Σ每月网点数
+            if ptype in ("quarter", "year"):
+                # 当季/当年统一月均口径：Σ每月活动网点 / Σ每月网点数，Σ每月期交 / Σ每月网点数
                 cw, pw = _month_windows(cur_win), _month_windows(prev_win)
                 n = len(cw)
                 act_s, act_p = _monthly_outlets(rs, cw), _monthly_outlets(rs, pw)
