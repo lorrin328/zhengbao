@@ -4,10 +4,38 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>证保经营分析看板</title>
-<link rel="stylesheet" href="/static/style.css?v=13">
+<link rel="stylesheet" href="/static/style.css?v=14">
 <script src="/static/echarts.min.js"></script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="lantern" viewBox="0 0 64 124">
+      <defs>
+        <radialGradient id="lanternRed" cx="38%" cy="34%" r="72%">
+          <stop offset="0%" stop-color="#ff6b45"/>
+          <stop offset="55%" stop-color="#d91b1b"/>
+          <stop offset="100%" stop-color="#8a0c11"/>
+        </radialGradient>
+      </defs>
+      <line x1="32" y1="0" x2="32" y2="16" stroke="#e8c36a" stroke-width="2"/>
+      <rect x="18" y="15" width="28" height="6" rx="2" fill="#e8c36a" stroke="#b8862b" stroke-width=".6"/>
+      <ellipse cx="32" cy="54" rx="26" ry="33" fill="url(#lanternRed)" stroke="#f2d089" stroke-width="1.4"/>
+      <path d="M32 21 C19 32 19 76 32 87 M32 21 C45 32 45 76 32 87 M32 21 L32 87" fill="none" stroke="#f5d58e" stroke-opacity=".6" stroke-width="1"/>
+      <text x="32" y="61" text-anchor="middle" font-size="22" font-weight="700" fill="#f9e7b6" font-family="serif">羊</text>
+      <rect x="18" y="86" width="28" height="6" rx="2" fill="#e8c36a" stroke="#b8862b" stroke-width=".6"/>
+      <g stroke="#e8c36a" stroke-width="1.6" stroke-linecap="round">
+        <line x1="23" y1="92" x2="20" y2="118"/><line x1="28" y1="92" x2="27" y2="121"/>
+        <line x1="36" y1="92" x2="37" y2="121"/><line x1="41" y1="92" x2="44" y2="118"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+<div class="festive-deco" aria-hidden="true">
+  <div class="lantern lantern-left"><svg viewBox="0 0 64 124"><use href="#lantern"/></svg></div>
+  <div class="lantern lantern-right"><svg viewBox="0 0 64 124"><use href="#lantern"/></svg></div>
+</div>
+<canvas id="fireworksCanvas" class="fireworks-canvas" aria-hidden="true"></canvas>
 <header class="topbar">
   <div class="brand">
     <div class="brand-mark">证保</div>
@@ -253,5 +281,6 @@
 <footer>证保工作台 · FastAPI + SQLite + ECharts · 内网免鉴权部署</footer>
 
 <script src="/static/app.js?v=12"></script>
+<script src="/static/festive.js?v=1"></script>
 </body>
 </html>

@@ -22,7 +22,7 @@ body{
 }
 h1,h2,h3{margin:0;font-weight:600}
 .hidden{display:none!important}
-.topbar{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 24px;color:#fff;
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 76px;color:#fff;
   background:linear-gradient(95deg,#6d0c11 0%,#9c1519 45%,#b91f1c 78%,#7c0f14 100%);
   border-bottom:2px solid var(--gold);
   box-shadow:0 3px 16px rgba(0,0,0,.22),inset 0 -6px 18px rgba(255,206,112,.12)}
@@ -113,4 +113,20 @@ td.na{color:#b8a3a3}
 .btn-sm{padding:5px 10px;font-size:12px;text-decoration:none;display:inline-block}
 #expenseTable td:nth-child(3){text-align:center}
 footer{text-align:center;color:var(--gold-soft);font-size:11px;padding:18px;text-shadow:0 1px 2px rgba(0,0,0,.25)}
-@media(max-width:1200px){.kpi-grid{grid-template-columns:repeat(4,1fr)}.import-grid{grid-template-columns:1fr}}
+/* ============ 羊年节庆动效：灯笼 + 烟花 ============ */
+@keyframes lanternSwing{
+  0%,100%{transform:rotate(-5deg)}
+  50%{transform:rotate(5deg)}
+}
+.festive-deco{pointer-events:none}
+.lantern{position:fixed;top:0;width:48px;height:93px;transform-origin:50% 0;z-index:30;pointer-events:none;
+  filter:drop-shadow(0 3px 6px rgba(0,0,0,.38));animation:lanternSwing 3.4s ease-in-out infinite}
+.lantern svg{width:100%;height:100%;display:block}
+.lantern-left{left:10px}
+.lantern-right{right:10px;animation-delay:-1.7s;animation-duration:3.8s}
+.fireworks-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:25}
+@media(prefers-reduced-motion:reduce){.lantern{animation:none}.fireworks-canvas{display:none}}
+@media(max-width:1200px){
+  .kpi-grid{grid-template-columns:repeat(4,1fr)}.import-grid{grid-template-columns:1fr}
+  .lantern{display:none}.topbar{padding:14px 24px}
+}
