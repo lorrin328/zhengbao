@@ -9,6 +9,8 @@ const state = {
   productData: null,
   payChartData: null,
   topChartData: null,
+  hrTrend: null,
+  hrHonor: null,
   outletTrend: null,
   outletHonor: null,
 };
@@ -108,6 +110,7 @@ async function loadMeta() {
   fill('fCategory', m.productCategories);
   fill('fValueType', m.productValueTypes);
   fillProductMonthSelects(m.months || []);
+  fillHrSelects(m);
   fillOutletSelects(m);
   state.targets = (await api('/api/targets')).data;
   state.outletConfig = (await api('/api/outlet-config')).data;
@@ -355,40 +358,148 @@ function renderOutlet(d) {
   $('outletTable').innerHTML = buildTable(head, rows);
 }
 
-/* ============ 六、网点分析：趋势 + 荣誉榜 ============ */
-const OUTLET_PROJECTS = ['广州广发','东莞广发','广州中信','东莞中信','山东中信','浙江中信','北京中信','北京银河'];
+/* ============ 五、人员分析：趋势 + 荣誉榜 ============ */
+const SECTION_PROJECTS = ['广州广发','东莞广发','广州中信','东莞中信','山东中信','浙江中信','北京中信','北京银河'];
 
-function fillOutletSelects(m) {
+function fillSectionSelects(prefix, m) {
   const months = m.months || [];
   const opts = months.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
   const y = new Date().getFullYear();
   const inYear = months.filter(x => x.startsWith(`${y}-`));
   const from = inYear[0] || months[0] || '';
   const to = inYear[inYear.length - 1] || months[months.length - 1] || '';
-  ['outletMonthFrom', 'outletMonthTo'].forEach(id => {
+  [`${prefix}MonthFrom`, `${prefix}MonthTo`].forEach(id => {
     const el = $(id);
     if (!el) return;
     el.innerHTML = opts;
-    el.value = id === 'outletMonthFrom' ? from : to;
+    el.value = id === `${prefix}MonthFrom` ? from : to;
   });
   const fill = (id, values, label) => {
     const el = $(id);
+    if (!el) return;
     const cur = el.value;
     el.innerHTML = `<option value="">${label}</option>` +
       values.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
     el.value = cur;
   };
-  fill('outletBranch', m.branches || [], '所有机构');
-  fill('outletProject', OUTLET_PROJECTS, '所有项目');
-  fill('outletBroker', m.brokers || [], '所有证券公司');
+  fill(`${prefix}Branch`, m.branches || [], '所有机构');
+  fill(`${prefix}Project`, SECTION_PROJECTS, '所有项目');
+  fill(`${prefix}Broker`, m.brokers || [], '所有证券公司');
 }
+function fillHrSelects(m) { fillSectionSelects('hr', m); }
+function fillOutletSelects(m) { fillSectionSelects('outlet', m); }
 
-function outletRange() {
-  let a = getVal('outletMonthFrom'), b = getVal('outletMonthTo');
+function sectionRange(prefix) {
+  let a = getVal(`${prefix}MonthFrom`), b = getVal(`${prefix}MonthTo`);
   if (a && b && a > b) [a, b] = [b, a];
   return {from: a, to: b};
 }
+function hrRange() { return sectionRange('hr'); }
+function outletRange() { return sectionRange('outlet'); }
 
+async function loadHrSections() {
+  const {from, to} = hrRange();
+  const asOf = getVal('fAsOf') || state.meta?.asOf || '';
+  const f = {
+    as_of: asOf, date_from: from, date_to: to,
+    branch: getVal('hrBranch'), project: getVal('hrProject'),
+    broker: getVal('hrBroker'),
+  };
+  $('hrRangeHint').textContent = from && to ? `${from} ~ ${to}` : '—';
+  try {
+    const [trend, honor] = await Promise.all([
+      api('/api/hr-trend?' + qsOf(f)),
+      api('/api/hr-honor?' + qsOf({as_of: asOf})),
+    ]);
+    state.hrTrend = trend;
+    state.hrHonor = honor;
+    renderHrTrend(trend);
+    renderHrHonor(honor);
+  } catch (e) { alert('人员分析加载失败：' + e.message); }
+}
+
+let _hrChartResizeBound = false;
+function renderHrTrend(d) {
+  const el = $('hrTrendChart');
+  if (!el) return;
+  const data = (d && d.data) || {};
+  const months = data.months || [];
+  const unitLabel = state.unit === 'wan' ? '万元' : '元';
+  const div = state.unit === 'wan' ? 10000 : 1;
+  const chart = echarts.getInstanceByDom(el) || echarts.init(el);
+  chart.setOption({
+    tooltip: {trigger: 'axis', axisPointer: {type: 'line'},
+      formatter: ps => {
+        const m = months[ps[0].dataIndex] || {};
+        return `${esc(m.month)}<br/>人员开单率：${m.activeRate === null ? '—' : (m.activeRate * 100).toFixed(2) + '%'}` +
+          `<br/>人均产能：${m.perCapita === null || m.perCapita === undefined ? '—' : fmtChartMoney(m.perCapita)}` +
+          `<br/>开单人力：${m.activeStaff ?? '—'} / 在职人力：${m.headcount ?? '—'}`;
+      }},
+    legend: {data: ['人员开单率', '人均产能'], top: 0},
+    grid: {left: 64, right: 76, top: 46, bottom: 48},
+    xAxis: {type: 'category', data: months.map(x => x.month), axisLabel: {fontSize: 11}},
+    yAxis: [
+      {type: 'value', name: '人员开单率', min: 0, nameTextStyle: {fontSize: 11},
+       axisLabel: {formatter: v => v.toFixed(0) + '%'}},
+      {type: 'value', name: `人均产能（${unitLabel}）`, min: 0, nameTextStyle: {fontSize: 11},
+       axisLabel: {formatter: v => v >= 10000 ? (v / 10000).toFixed(0) + '万' : v}},
+    ],
+    dataZoom: [{type: 'inside'}, {type: 'slider', height: 16, bottom: 8}],
+    series: [
+      {name: '人员开单率', type: 'line', smooth: true, symbolSize: 6, yAxisIndex: 0,
+       data: months.map(x => x.activeRate === null ? null : +(x.activeRate * 100).toFixed(2)),
+       itemStyle: {color: '#b91c1c'}, lineStyle: {width: 2.5},
+       label: {show: true, position: 'top', distance: 5, fontSize: 10, color: '#b91c1c',
+               formatter: p => p.value === null || p.value === undefined ? '' : Number(p.value).toFixed(1) + '%'}},
+      {name: '人均产能', type: 'line', smooth: true, symbolSize: 6, yAxisIndex: 1,
+       data: months.map(x => x.perCapita === null ? null : +(x.perCapita / div).toFixed(2)),
+       itemStyle: {color: '#c4901e'}, lineStyle: {width: 2.5},
+       label: {show: true, position: 'bottom', distance: 5, fontSize: 10, color: '#a47618',
+               formatter: p => p.value === null || p.value === undefined ? '' : Number(p.value).toLocaleString('zh-CN', {maximumFractionDigits: state.unit === 'wan' ? 1 : 0})}},
+    ],
+  }, true);
+  if (!_hrChartResizeBound) {
+    _hrChartResizeBound = true;
+    const doResize = () => {
+      const c = echarts.getInstanceByDom(el);
+      if (c) c.resize();
+    };
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(doResize).observe(el);
+    window.addEventListener('resize', doResize);
+  }
+  chart.resize();
+  requestAnimationFrame(() => chart.resize());
+}
+
+function staffHonorTableHtml(items) {
+  if (!items || !items.length) {
+    return '<div class="top5-empty">当期暂无人员期交保费数据</div>';
+  }
+  const rows = items.map(it =>
+    `<tr class="${it.rank <= 3 ? 'top3' : ''}">` +
+    `<td class="honor-rank">${it.rank <= 3 ? medalSvg(it.rank, true) : `<span class="rank-num">${it.rank}</span>`}</td>` +
+    `<td class="honor-branch">${esc(it.branch)}</td>` +
+    `<td class="honor-project">${esc(it.project)}</td>` +
+    `<td class="honor-name">${esc(it.staff_name)} <span class="muted">${esc(it.staff_id)}</span></td>` +
+    cell(fmtMoney(it.qijiao), 'honor-money') + '</tr>'
+  ).join('');
+  return '<table class="honor-table"><thead><tr><th>名次</th><th>所属机构</th><th>所属项目</th><th>人员（工号）</th><th>期交保费</th></tr></thead><tbody>' +
+    rows + '</tbody></table>';
+}
+
+function renderHrHonor(d) {
+  const data = (d && d.data) || {};
+  $('hrHonorSub').textContent = '';
+  $('hrHonorTable').innerHTML =
+    '<div class="honor-grid">' +
+      `<div class="honor-col"><h4 class="honor-col-title">当月${data.month ? `（${esc(data.month)}）` : ''}</h4>` +
+        staffHonorTableHtml(data.monthItems || data.items || []) + '</div>' +
+      `<div class="honor-col"><h4 class="honor-col-title">当年${data.year ? `（${esc(data.year)}年）` : ''}</h4>` +
+        staffHonorTableHtml(data.yearItems || []) + '</div>' +
+    '</div>';
+}
+
+/* ============ 六、网点分析：趋势 + 荣誉榜 ============ */
 async function loadOutletSections() {
   const {from, to} = outletRange();
   const asOf = getVal('fAsOf') || state.meta?.asOf || '';
@@ -836,10 +947,17 @@ function bind() {
   TREND_FILTER_IDS.forEach(id => $(id).addEventListener('change', loadTrend));
   GLOBAL_FILTER_IDS.forEach(id => $(id).addEventListener('change', () => {
     loadBoard();
-    if (id === 'fAsOf') loadOutletSections();
+    if (id === 'fAsOf') { loadHrSections(); loadOutletSections(); }
   }));
   $('productMonthFrom').addEventListener('change', loadProductSections);
   $('productMonthTo').addEventListener('change', loadProductSections);
+  ['hrMonthFrom', 'hrMonthTo', 'hrBranch', 'hrProject', 'hrBroker']
+    .forEach(id => $(id).addEventListener('change', loadHrSections));
+  $('btnHrReset').addEventListener('click', () => {
+    fillHrSelects(state.meta || {});
+    ['hrBranch', 'hrProject', 'hrBroker'].forEach(id => { $(id).value = ''; });
+    loadHrSections();
+  });
   ['outletMonthFrom', 'outletMonthTo', 'outletBranch', 'outletProject', 'outletBroker']
     .forEach(id => $(id).addEventListener('change', loadOutletSections));
   $('btnOutletReset').addEventListener('click', () => {
@@ -858,6 +976,8 @@ function bind() {
     if (state.productData) renderProduct(state.productData);
     if (state.payChartData) renderPayTermCharts(state.payChartData);
     if (state.topChartData) renderTopProducts(state.topChartData);
+    if (state.hrTrend) renderHrTrend(state.hrTrend);
+    if (state.hrHonor) renderHrHonor(state.hrHonor);
     if (state.outletTrend) renderOutletTrend(state.outletTrend);
     if (state.outletHonor) renderOutletHonor(state.outletHonor);
     if (state.view === 'expense') renderExpense(state.expense);
@@ -865,7 +985,7 @@ function bind() {
   $('expSearch').addEventListener('input', () => renderExpense(state.expense));
   $('expPayMode').addEventListener('change', () => renderExpense(state.expense));
   $('btnExpenseRefresh').addEventListener('click', loadExpense);
-  $('btnRefresh').addEventListener('click', async () => { await loadMeta(); await loadBoard(); await loadOutletSections(); await loadExpense(); });
+  $('btnRefresh').addEventListener('click', async () => { await loadMeta(); await loadBoard(); await loadHrSections(); await loadOutletSections(); await loadExpense(); });
   $('granSeg').addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -880,7 +1000,7 @@ function bind() {
     try {
       const r = await doImport(f, $('impType').value, $('impMode').value);
       $('impResult').textContent = `导入成功：${r.file_type} 读取 ${r.rows_read} 行，写入 ${r.rows_written} 行`;
-      await loadMeta(); await loadBoard(); await loadOutletSections(); await loadExpense();
+      await loadMeta(); await loadBoard(); await loadHrSections(); await loadOutletSections(); await loadExpense();
     } catch (e) { $('impResult').textContent = '导入失败：' + e.message; }
   });
   $('btnLocalImport').addEventListener('click', async () => {
@@ -888,7 +1008,7 @@ function bind() {
     try {
       const r = await api('/api/import-local?file_type=' + $('localType').value + '&mode=replace', {method: 'POST'});
       $('localResult').textContent = `导入成功：${r.path} 读取 ${r.rows_read} 行，写入 ${r.rows_written} 行`;
-      await loadMeta(); await loadBoard(); await loadOutletSections(); await loadExpense();
+      await loadMeta(); await loadBoard(); await loadHrSections(); await loadOutletSections(); await loadExpense();
     } catch (e) { $('localResult').textContent = '导入失败：' + e.message; }
   });
   $('tPeriodType').addEventListener('change', () => { $('tPeriodKey').value = defaultPeriodKey(); renderTargetForm(); });
@@ -932,6 +1052,7 @@ function bind() {
   await loadMeta();
   await loadBoard();
   await loadProductSections();
+  await loadHrSections();
   await loadOutletSections();
   await loadExpense();
 })();

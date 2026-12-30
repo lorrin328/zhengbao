@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>证保经营分析看板</title>
-<link rel="stylesheet" href="/static/style.css?v=21">
+<link rel="stylesheet" href="/static/style.css?v=22">
 <script src="/static/echarts.min.js"></script>
 </head>
 <body>
@@ -154,7 +154,36 @@
       <h2><span class="idx">五</span>人员分析</h2>
       <span class="module-tip" id="hrTip">人力数：当前年月=当月月末在职人力，当前年季/当年=期间各月(月初+月末)/2的平均值；开单人力：当季/当年为各月开单人力月均值，开单率=各月开单人力之和/各月平均在职人力之和</span>
     </div>
-    <div class="table-scroll" id="hrTable"></div>
+
+    <!-- 第1部分：整体人员经营概况一览 -->
+    <div class="hr-part">
+      <h3 class="part-title">1. 整体人员经营概况一览</h3>
+      <div class="table-scroll" id="hrTable"></div>
+    </div>
+
+    <!-- 第2部分：人员开单率、人均产能趋势 -->
+    <div class="hr-part">
+      <h3 class="part-title">2. 人员开单率、人均产能趋势</h3>
+      <div class="hr-range-bar">
+        <span class="range-title">筛选条件</span>
+        <label>起始年月 <select id="hrMonthFrom"></select></label>
+        <label>终止年月 <select id="hrMonthTo"></select></label>
+        <label>机构 <select id="hrBranch"><option value="">所有机构</option></select></label>
+        <label>项目 <select id="hrProject"><option value="">所有项目</option></select></label>
+        <label>证券公司 <select id="hrBroker"><option value="">所有证券公司</option></select></label>
+        <button class="btn btn-ghost btn-sm" id="btnHrReset">重置</button>
+        <span class="range-hint" id="hrRangeHint"></span>
+      </div>
+      <div class="chart-wrap"><div id="hrTrendChart" class="chart hr-chart"></div></div>
+      <p class="note">人员开单率=当月开单工号数/月末在职人力，人均产能=当月期交保费/月末在职人力；人力报表仅到分公司维度，按筛选结果涉及的机构去重汇总（与「证保合计」行一致）。以上筛选仅作用于本趋势图。</p>
+    </div>
+
+    <!-- 第3部分：人员荣誉榜 -->
+    <div class="hr-part">
+      <h3 class="part-title">3. 人员荣誉榜 <span class="part-sub" id="hrHonorSub"></span></h3>
+      <div class="table-scroll" id="hrHonorTable"></div>
+      <p class="note">当月、当年分别按人员（所属机构 × 所属项目 × 出单工号）汇总期交保费，各取前 10 名；前三名依次授予金、银、铜奖章。</p>
+    </div>
   </section>
 
   <!-- 六、网点分析 -->
@@ -335,7 +364,7 @@
 
 <footer>证保工作台 · FastAPI + SQLite + ECharts · 内网免鉴权部署</footer>
 
-<script src="/static/app.js?v=18"></script>
+<script src="/static/app.js?v=19"></script>
 <script src="/static/festive.js?v=1"></script>
 </body>
 </html>

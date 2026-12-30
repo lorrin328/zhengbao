@@ -650,6 +650,99 @@ def hr_analysis(filters: Dict, as_of: str) -> Dict:
                  "raw_business + raw_hr（已剔除小计行）")
 
 
+def _month_end_hc(hr_rows: List[Dict], win: Tuple[str, str],
+                  branches: List[str]) -> Optional[float]:
+    """按机构集合去重汇总指定月份的月末在职人力。"""
+    if not branches:
+        return 0
+    sel = [r for r in hr_rows
+           if r["stat_month"] == win[0][:7] and r["branch"] in branches]
+    months = sorted({r["stat_month"] for r in sel})
+    if not months:
+        return None
+    last = months[-1]
+    return sum(r["month_end_hc"] for r in sel if r["stat_month"] == last)
+
+
+def hr_trend(filters: Dict, as_of: str,
+             date_from: Optional[str] = None,
+             date_to: Optional[str] = None) -> Dict:
+    """人员开单率与人均产能月度趋势（按起止年月 + 机构/项目/证券公司筛选）。
+
+    开单率=当月开单工号数/月末在职人力；人均产能=当月期交保费/月末在职人力。
+    人力报表仅到分公司维度，按筛选结果涉及的机构去重汇总（与「证保合计」行一致）。
+    """
+    d = _parse_d(as_of)
+    win = _month_window(date_from, date_to) or _windows(d)["year"]
+    rows = fetch_business(filters)
+    f_hr = {k: v for k, v in filters.items() if k == "branch" and v}
+    hr = fetch_hr(f_hr)
+    branches = sorted({r["branch"] for r in rows
+                       if r["branch"] and r["project_name"] and r["project_name"] != "其他"})
+    months = []
+    for w in _month_windows(win):
+        active = _active_staff(rows, w)
+        hc = _month_end_hc(hr, w, branches)
+        q = sum(r["qijiao_fen"] for r in rows if _in_window(r["business_date"], w))
+        months.append({
+            "month": w[0][:7],
+            "activeStaff": len(active),
+            "headcount": None if hc is None else round(hc, 2),
+            "activeRate": rate(len(active), hc),
+            "qijiao": fen_to_yuan(q),
+            "perCapita": fen_to_yuan(safe_divide(q, hc)) if hc else None,
+        })
+    return _wrap("人员开单率与人均产能趋势", "% / 元",
+                 {"months": months, "branches": branches,
+                  "dateFrom": date_from, "dateTo": date_to}, as_of)
+
+
+def _staff_names() -> Dict[str, str]:
+    """从人力报表取每个工号最新的非空姓名。"""
+    with db_session() as conn:
+        rows = conn.execute(
+            "SELECT staff_id, staff_name FROM raw_hr "
+            "WHERE staff_id IS NOT NULL AND staff_name IS NOT NULL AND staff_name <> '' "
+            "ORDER BY stat_month, id"
+        ).fetchall()
+    names = {}
+    for r in rows:
+        names[r["staff_id"]] = r["staff_name"]
+    return names
+
+
+def _staff_honor_top(rows: List[Dict], names: Dict[str, str],
+                     win: Tuple[str, str], limit: int) -> Tuple[List[Dict], int]:
+    """在指定窗口内按（机构×项目×出单工号）汇总期交保费，降序取前 N 名。"""
+    agg = defaultdict(int)
+    for r in rows:
+        sid = r["staff_id"]
+        if sid and _in_window(r["business_date"], win):
+            agg[(r["branch"] or "—", r["project_name"] or "—", sid)] += r["qijiao_fen"]
+    top = sorted(agg.items(), key=lambda x: (-x[1], x[0]))[:limit]
+    items = [{"rank": i + 1, "branch": b, "project": p,
+              "staff_id": sid, "staff_name": names.get(sid, "") or "—",
+              "qijiao": fen_to_yuan(fen)}
+             for i, ((b, p, sid), fen) in enumerate(top)]
+    return items, len(agg)
+
+
+def hr_honor(filters: Dict, as_of: str, limit: int = 10) -> Dict:
+    """人员荣誉榜：当月与当年两张前 N 榜单，均按期交保费降序。"""
+    d = _parse_d(as_of)
+    wins = _windows(d)
+    rows = fetch_business(filters)
+    names = _staff_names()
+    lim = max(1, int(limit))
+    month_items, month_total = _staff_honor_top(rows, names, wins["month"], lim)
+    year_items, year_total = _staff_honor_top(rows, names, wins["year"], lim)
+    return _wrap("人员荣誉榜", "元",
+                 {"month": wins["month"][0][:7], "year": str(d.year), "asOf": as_of,
+                  "limit": lim, "monthItems": month_items, "yearItems": year_items,
+                  "monthStaff": month_total, "yearStaff": year_total,
+                  "items": month_items, "totalStaff": month_total}, as_of)
+
+
 # ============ 六、网点分析 ============
 
 def _load_outlet_config() -> Dict[Tuple[str, str], int]:

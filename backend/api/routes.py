@@ -97,6 +97,22 @@ def get_hr(request: Request):
     return queries.hr_analysis(_query_filters(request, ("as_of",)), _as_of(q.get("as_of")))
 
 
+@router.get("/hr-trend")
+def get_hr_trend(request: Request):
+    q = dict(request.query_params)
+    return queries.hr_trend(
+        _query_filters(request, ("as_of", "date_from", "date_to")),
+        _as_of(q.get("as_of")), q.get("date_from"), q.get("date_to"),
+    )
+
+
+@router.get("/hr-honor")
+def get_hr_honor(request: Request):
+    q = dict(request.query_params)
+    return queries.hr_honor(_query_filters(request, ("as_of", "limit")),
+                            _as_of(q.get("as_of")), int(q.get("limit") or 10))
+
+
 @router.get("/outlet")
 def get_outlet(request: Request):
     q = dict(request.query_params)
