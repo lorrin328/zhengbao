@@ -622,23 +622,30 @@ def hr_analysis(filters: Dict, as_of: str) -> Dict:
                 }
                 continue
             mode = "current" if ptype == "month" else "avg"
+            # 人力数列：当前年月=月末在职人力，当前年季/当年=期间各月(月初+月末)/2均值
             hc = (_group_headcount(hr, cur_win, pairs, mode) if summary
                   else _hr_headcount(hr, cur_win, (b, p), mode))
             hc_prev = (_group_headcount(hr, prev_win, pairs, mode) if summary
                        else _hr_headcount(hr, prev_win, (b, p), mode))
+            # 开单率/人均产能分母统一用当月平均在职人力 = (月初+月末)/2
+            hc_avg = (_group_headcount(hr, cur_win, pairs, "avg") if summary
+                      else _hr_headcount(hr, cur_win, (b, p), "avg"))
+            hc_avg_prev = (_group_headcount(hr, prev_win, pairs, "avg") if summary
+                           else _hr_headcount(hr, prev_win, (b, p), "avg"))
             staff = len(_active_staff(rs, cur_win))
             staff_prev = len(_active_staff(rs, prev_win))
             q = sum(r["qijiao_fen"] for r in rs if _in_window(r["business_date"], cur_win))
             q_prev = sum(r["qijiao_fen"] for r in rs if _in_window(r["business_date"], prev_win))
-            cur_rate = rate(staff, hc)
-            prev_rate = rate(staff_prev, hc_prev)
+            cur_rate = rate(staff, hc_avg)
+            prev_rate = rate(staff_prev, hc_avg_prev)
+            pc, pc_prev = safe_divide(q, hc_avg), safe_divide(q_prev, hc_avg_prev)
             item["periods"][ptype] = {
                 "headcount": None if hc is None else round(hc, 2),
                 "activeStaff": staff,
                 "activeRate": cur_rate,
                 "activeRateYoY": pp_diff(cur_rate, prev_rate),
-                "perCapita": fen_to_yuan(safe_divide(q, hc)) if hc else None,
-                "perCapitaYoY": yoy(safe_divide(q, hc), safe_divide(q_prev, hc_prev)) if hc and hc_prev else None,
+                "perCapita": fen_to_yuan(pc) if pc is not None else None,
+                "perCapitaYoY": yoy(pc, pc_prev) if pc is not None and pc_prev is not None else None,
                 "activePerCapita": fen_to_yuan(safe_divide(q, staff)),
             }
         if p not in ("小计", ""):
@@ -650,9 +657,11 @@ def hr_analysis(filters: Dict, as_of: str) -> Dict:
                  "raw_business + raw_hr（已剔除小计行）")
 
 
-def _month_end_hc(hr_rows: List[Dict], win: Tuple[str, str],
-                  branches: List[str]) -> Optional[float]:
-    """按机构集合去重汇总指定月份的月末在职人力。"""
+def _month_hc(hr_rows: List[Dict], win: Tuple[str, str],
+              branches: List[str], mode: str = "avg") -> Optional[float]:
+    """按机构集合去重汇总指定月份的在职人力。
+    mode='avg'：(月初+月末)/2；mode='end'：月末在职人力。
+    """
     if not branches:
         return 0
     sel = [r for r in hr_rows
@@ -661,7 +670,10 @@ def _month_end_hc(hr_rows: List[Dict], win: Tuple[str, str],
     if not months:
         return None
     last = months[-1]
-    return sum(r["month_end_hc"] for r in sel if r["stat_month"] == last)
+    rows = [r for r in sel if r["stat_month"] == last]
+    if mode == "end":
+        return sum(r["month_end_hc"] for r in rows)
+    return sum((r["month_start_hc"] + r["month_end_hc"]) / 2.0 for r in rows)
 
 
 def hr_trend(filters: Dict, as_of: str,
@@ -669,8 +681,9 @@ def hr_trend(filters: Dict, as_of: str,
              date_to: Optional[str] = None) -> Dict:
     """人员开单率与人均产能月度趋势（按起止年月 + 机构/项目/证券公司筛选）。
 
-    开单率=当月开单工号数/月末在职人力；人均产能=当月期交保费/月末在职人力。
-    人力报表仅到分公司维度，按筛选结果涉及的机构去重汇总（与「证保合计」行一致）。
+    开单率=当月开单工号数/月均在职人力；人均产能=当月期交保费/月均在职人力。
+    月均在职人力=(月初在职人力+月末在职人力)/2；人力报表仅到分公司维度，
+    按筛选结果涉及的机构去重汇总（与「证保合计」行一致）。
     """
     d = _parse_d(as_of)
     win = _month_window(date_from, date_to) or _windows(d)["year"]
@@ -682,12 +695,14 @@ def hr_trend(filters: Dict, as_of: str,
     months = []
     for w in _month_windows(win):
         active = _active_staff(rows, w)
-        hc = _month_end_hc(hr, w, branches)
+        hc = _month_hc(hr, w, branches, "avg")
+        hc_end = _month_hc(hr, w, branches, "end")
         q = sum(r["qijiao_fen"] for r in rows if _in_window(r["business_date"], w))
         months.append({
             "month": w[0][:7],
             "activeStaff": len(active),
             "headcount": None if hc is None else round(hc, 2),
+            "monthEndHc": None if hc_end is None else round(hc_end, 2),
             "activeRate": rate(len(active), hc),
             "qijiao": fen_to_yuan(q),
             "perCapita": fen_to_yuan(safe_divide(q, hc)) if hc else None,

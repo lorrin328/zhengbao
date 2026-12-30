@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>证保经营分析看板</title>
-<link rel="stylesheet" href="/static/style.css?v=22">
+<link rel="stylesheet" href="/static/style.css?v=23">
 <script src="/static/echarts.min.js"></script>
 </head>
 <body>
@@ -175,7 +175,7 @@
         <span class="range-hint" id="hrRangeHint"></span>
       </div>
       <div class="chart-wrap"><div id="hrTrendChart" class="chart hr-chart"></div></div>
-      <p class="note">人员开单率=当月开单工号数/月末在职人力，人均产能=当月期交保费/月末在职人力；人力报表仅到分公司维度，按筛选结果涉及的机构去重汇总（与「证保合计」行一致）。以上筛选仅作用于本趋势图。</p>
+      <p class="note">人员开单率=当月开单工号数/月均在职人力，人均产能=当月期交保费/月均在职人力；月均在职人力=(月初在职人力+月末在职人力)/2；人力报表仅到分公司维度，按筛选结果涉及的机构去重汇总（与「证保合计」行一致）。以上筛选仅作用于本趋势图。</p>
     </div>
 
     <!-- 第3部分：人员荣誉榜 -->
@@ -364,7 +364,7 @@
 
 <footer>证保工作台 · FastAPI + SQLite + ECharts · 内网免鉴权部署</footer>
 
-<script src="/static/app.js?v=19"></script>
+<script src="/static/app.js?v=20"></script>
 <script src="/static/festive.js?v=1"></script>
 </body>
 </html>

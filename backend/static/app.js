@@ -317,7 +317,7 @@ function renderHR(d) {
      th(pl.month || '当前年月',7), th(pl.quarter || '当前年季',7), th(pl.year || '当年',7)],
     [...Array(3).fill(metrics).flat().map(x => th(x))],
   ];
-  $('hrTip').textContent = '人力数：当前年月=当月月末在职人力，当前年季/当年=期间各月(月初+月末)/2的平均值；当季/当年开单率=各月开单人力之和/各月平均在职人力之和，当季/当年人均产能=期间期交之和/各月平均在职人力之和';
+  $('hrTip').textContent = '人力数：当前年月=当月月末在职人力，当前年季/当年=期间各月(月初+月末)/2的平均值；开单率/人均产能分母统一用月均在职人力=(月初+月末)/2，当季/当年=Σ各月开单人力(期交)/Σ各月平均在职人力';
   const rows = d.data.rows.map(r => {
     const p = (k) => {
       const x = r.periods[k];
@@ -433,7 +433,8 @@ function renderHrTrend(d) {
         const m = months[ps[0].dataIndex] || {};
         return `${esc(m.month)}<br/>人员开单率：${m.activeRate === null ? '—' : (m.activeRate * 100).toFixed(2) + '%'}` +
           `<br/>人均产能：${m.perCapita === null || m.perCapita === undefined ? '—' : fmtChartMoney(m.perCapita)}` +
-          `<br/>开单人力：${m.activeStaff ?? '—'} / 在职人力：${m.headcount ?? '—'}`;
+          `<br/>开单人力：${m.activeStaff ?? '—'} / 月均在职人力：${m.headcount ?? '—'}` +
+          `<br/>月末在职人力：${m.monthEndHc ?? '—'}`;
       }},
     legend: {data: ['人员开单率', '人均产能'], top: 0},
     grid: {left: 64, right: 76, top: 46, bottom: 48},
