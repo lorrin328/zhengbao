@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>证保经营分析看板</title>
-<link rel="stylesheet" href="/static/style.css?v=14">
+<link rel="stylesheet" href="/static/style.css?v=15">
 <script src="/static/echarts.min.js"></script>
 </head>
 <body>
@@ -69,19 +69,10 @@
 </nav>
 
 <div id="viewBoard">
-  <!-- 一、当年证保关键指标 -->
-  <section class="module" id="mod-key-metrics">
-    <div class="module-head">
-      <h2><span class="idx">一</span>当年证保关键指标</h2>
-    </div>
-    <div class="kpi-grid key-kpi-grid" id="keyKpiGrid"></div>
-    <p class="note">当年开单率/人均产能/网点活动率/网均产能均为月均口径：逐月求和再相除，每月平均在职人力=(当月月初人力+当月月末人力)/2，与下方「人员分析」「网点分析」当年列一致；百万专员/百万网点按当年期交保费≥100万元的去重工号/网点统计。</p>
-  </section>
-
-  <!-- 二、业务趋势 -->
+  <!-- 一、业务趋势 -->
   <section class="module" id="mod-trend">
     <div class="module-head">
-      <h2><span class="idx">二</span>业务趋势</h2>
+      <h2><span class="idx">一</span>业务趋势</h2>
       <div class="seg" id="granSeg">
         <button data-g="day">日</button>
         <button data-g="week">周</button>
@@ -124,6 +115,15 @@
     <div class="kpi-grid" id="trendKpi"></div>
     <div class="chart-wrap"><div id="trendChart" class="chart"></div></div>
     <p class="note">当周定义：自然周的每周一至自然周的当周周日为止。以上筛选仅作用于本板块的保费趋势（年份自23年起、分公司广东/浙江/山东/北京、项目名称、证券公司中信/广发/银河、产品种类分红型/固收型、产品分类、产品类型资源型/价值型）。</p>
+  </section>
+
+  <!-- 二、当年证保关键指标 -->
+  <section class="module" id="mod-key-metrics">
+    <div class="module-head">
+      <h2><span class="idx">二</span>当年证保关键指标</h2>
+    </div>
+    <div class="kpi-grid key-kpi-grid" id="keyKpiGrid"></div>
+    <p class="note">当年开单率/人均产能/网点活动率/网均产能均为月均口径：逐月求和再相除，每月平均在职人力=(当月月初人力+当月月末人力)/2，与下方「人员分析」「网点分析」当年列一致；百万专员/百万网点按当年期交保费≥100万元的去重工号/网点统计。</p>
   </section>
 
   <!-- 三、业务达成情况 -->
@@ -173,7 +173,7 @@
       <span class="module-tip">按年化规保统计（当年累计）</span>
     </div>
     <div class="table-scroll" id="productTable"></div>
-    <p class="note">只有福满多、福满多（至尊）、稳多多为资源型产品，其他均为价值型产品。「产品合计」按交期统计各交期年化规保占产品合计的百分比，全品计为 100%。</p>
+    <p class="note">产品种类/产品分类/产品类型按官方《产品分类》表精确映射（未收录产品回退启发式派生）；仅福满多、福满多（至尊）、稳多多为资源型产品，其他均为价值型。「产品合计」按交期统计各交期年化规保占产品合计的百分比，全品计为 100%。</p>
   </section>
 
 </div>

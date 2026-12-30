@@ -175,7 +175,7 @@ def _read_sheet_rows(path: str, header_row: int, start_row: int, expected: List[
     return out
 
 
-def _transform_business(row: Dict, import_id: int) -> Optional[Dict]:
+def _transform_business(row: Dict, import_id: int, catalog: Optional[Dict] = None) -> Optional[Dict]:
     policy_no = to_text(row.get("投保单号"))
     if not policy_no:
         return None
@@ -194,6 +194,9 @@ def _transform_business(row: Dict, import_id: int) -> Optional[Dict]:
     pay_mode = to_text(row.get("当前缴别"))
     product_name = to_text(row.get("产品名称"))
     product_code = to_text(row.get("产品代码"))
+    from .product_catalog import classify_product
+    kind, category, value_type = classify_product(
+        product_name, to_text(row.get("产品设计分类")), to_text(row.get("产品类型")), catalog)
 
     d = {
         "import_id": import_id,
@@ -225,9 +228,9 @@ def _transform_business(row: Dict, import_id: int) -> Optional[Dict]:
         "product_design": to_text(row.get("产品设计分类")),
         "pension_flag": to_text(row.get("是否个人养老金")),
         "product_type_raw": to_text(row.get("产品类型")),
-        "product_kind": parse_product_kind(to_text(row.get("产品设计分类"))),
-        "product_category": parse_product_category(product_name, to_text(row.get("产品类型"))),
-        "product_value_type": parse_product_value_type(product_name),
+        "product_kind": kind,
+        "product_category": category,
+        "product_value_type": value_type,
         "pay_bucket": parse_pay_bucket(pay_years, pay_mode),
         "qijiao_fen": to_fen(row.get("期交保费")),
         "zhesuan_fen": to_fen(row.get("折算保费")),
@@ -302,6 +305,8 @@ HR_COLS = [
 
 
 def import_business(path: str, file_name: str, mode: str = "incremental") -> Dict:
+    from .product_catalog import load_product_catalog
+    catalog = load_product_catalog()
     rows = _read_sheet_rows(path, header_row=5, start_row=6,
                             expected=BUSINESS_HEADERS, label="业务报表")
     with db_session() as conn:
@@ -313,7 +318,7 @@ def import_business(path: str, file_name: str, mode: str = "incremental") -> Dic
         import_id = cur.lastrowid
         if mode == "replace":
             conn.execute("DELETE FROM raw_business")
-        data = [d for r in rows if (d := _transform_business(r, import_id))]
+        data = [d for r in rows if (d := _transform_business(r, import_id, catalog))]
         placeholders = ",".join("?" for _ in BUSINESS_COLS)
         sql = f"INSERT OR IGNORE INTO raw_business ({','.join(BUSINESS_COLS)}) VALUES ({placeholders})"
         before = conn.total_changes
