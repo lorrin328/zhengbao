@@ -760,6 +760,58 @@ def outlet_analysis(filters: Dict, as_of: str) -> Dict:
                   "outletConfigured": len(cfg)}, as_of)
 
 
+def outlet_trend(filters: Dict, as_of: str,
+                 date_from: Optional[str] = None,
+                 date_to: Optional[str] = None) -> Dict:
+    """网点活动率与网均产能月度趋势（按起止年月 + 机构/项目/证券公司筛选）。
+
+    活动率=当月活动网点/网点数；网均产能=当月期交保费/网点数。
+    网点数沿用「网点数配置」页口径：单项目取项目口径，多项目按机构合计优先汇总。
+    """
+    d = _parse_d(as_of)
+    win = _month_window(date_from, date_to) or _windows(d)["year"]
+    rows = fetch_business(filters)
+    cfg = _load_outlet_config()
+    pairs = sorted({(r["branch"], r["project_name"]) for r in rows
+                    if r["branch"] and r["project_name"] and r["project_name"] != "其他"})
+    proj_rs = {(b, p): [r for r in rows if r["branch"] == b and r["project_name"] == p]
+               for b, p in pairs}
+    count = (_resolve_outlet_count(cfg, pairs[0][0], pairs[0][1], proj_rs[pairs[0]])
+             if len(pairs) == 1 else _resolve_group_outlet_count(cfg, pairs, proj_rs))
+    months = []
+    for w in _month_windows(win):
+        active = _active_outlets(rows, w)
+        q = sum(r["qijiao_fen"] for r in rows if _in_window(r["business_date"], w))
+        months.append({
+            "month": w[0][:7],
+            "activeOutlets": len(active),
+            "activeRate": rate(len(active), count),
+            "qijiao": fen_to_yuan(q),
+            "avgOutletProd": fen_to_yuan(safe_divide(q, count)),
+        })
+    return _wrap("网点活动率与网均产能趋势", "% / 元",
+                 {"months": months, "outletCount": count,
+                  "dateFrom": date_from, "dateTo": date_to}, as_of)
+
+
+def outlet_honor(filters: Dict, as_of: str, limit: int = 10) -> Dict:
+    """当前年月网点荣誉榜：按该月期交保费降序取前 N 家营业网点。"""
+    d = _parse_d(as_of)
+    win = _windows(d)["month"]
+    rows = fetch_business(filters)
+    agg = defaultdict(int)
+    for r in rows:
+        if r["outlet_name"] and _in_window(r["business_date"], win):
+            agg[(r["branch"] or "—", r["project_name"] or "—", r["outlet_name"])] += r["qijiao_fen"]
+    top = sorted(agg.items(), key=lambda x: (-x[1], x[0]))[:max(1, int(limit))]
+    items = [{"rank": i + 1, "branch": b, "project": p, "outlet": o,
+              "qijiao": fen_to_yuan(fen)}
+             for i, ((b, p, o), fen) in enumerate(top)]
+    return _wrap("网点荣誉榜", "元",
+                 {"month": win[0][:7], "asOf": as_of, "limit": max(1, int(limit)),
+                  "totalOutlets": len(agg), "items": items}, as_of)
+
+
 # ============ 七、产品分析 ============
 
 def _month_window(date_from: Optional[str], date_to: Optional[str]) -> Optional[Tuple[str, str]]:

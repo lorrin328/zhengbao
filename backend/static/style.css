@@ -142,6 +142,24 @@ footer{text-align:center;color:var(--gold-soft);font-size:11px;padding:18px;text
 .medal{flex:none;vertical-align:middle;margin-right:5px}
 .rank-num{display:inline-block;width:16px;margin-right:5px;font-size:11px;color:var(--muted)}
 .top5-empty{padding:26px;text-align:center;color:var(--muted);font-size:13px}
+/* ============ 六、网点分析：三部分 + 趋势图 + 荣誉榜 ============ */
+.outlet-part+.outlet-part{margin-top:18px;padding-top:16px;border-top:1px dashed var(--border-strong)}
+.part-sub{font-size:12px;font-weight:400;color:var(--muted)}
+.outlet-range-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;margin-bottom:12px;background:var(--head3);border:1px solid var(--gold-soft);border-radius:6px}
+.outlet-range-bar label{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.outlet-range-bar select{border:1px solid var(--border-strong);border-radius:5px;padding:5px 8px;font-size:12.5px;background:#fff;color:var(--text);min-width:104px}
+.outlet-range-bar .btn-sm{margin-left:0}
+.outlet-chart{height:300px}
+.honor-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.honor-table th{background:var(--head3);color:var(--primary);font-weight:600;text-align:center;padding:8px 10px;border-bottom:1px solid var(--border)}
+.honor-table td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:center;font-variant-numeric:tabular-nums}
+.honor-table tr:last-child td{border-bottom:0}
+.honor-table td.honor-rank{width:64px}
+.honor-table td.honor-branch,.honor-table td.honor-project{width:78px}
+.honor-table td.honor-name{text-align:left;white-space:normal;min-width:280px}
+.honor-table td.honor-money{text-align:right;white-space:nowrap}
+.honor-table tr.top3{background:linear-gradient(90deg,#fff8e8,#fffdf6)}
+.honor-table .rank-num{font-size:12px;color:var(--muted);font-weight:600}
 /* ============ 羊年节庆动效：灯笼 + 烟花 ============ */
 @keyframes lanternSwing{
   0%,100%{transform:rotate(-5deg)}

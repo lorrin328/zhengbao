@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>证保经营分析看板</title>
-<link rel="stylesheet" href="/static/style.css?v=19">
+<link rel="stylesheet" href="/static/style.css?v=20">
 <script src="/static/echarts.min.js"></script>
 </head>
 <body>
@@ -163,7 +163,36 @@
       <h2><span class="idx">六</span>网点分析</h2>
       <span class="module-tip" id="outletTip">网点数默认取全量去重网点，可在「网点数配置」页按机构×项目修正；当季/当年活动网点/网点活动率/网均产能按月均口径（各月活动网点之和/各月网点数之和）；百万网点=期交保费≥100万元</span>
     </div>
-    <div class="table-scroll" id="outletTable"></div>
+
+    <!-- 第1部分：整体网点经营概况一览 -->
+    <div class="outlet-part">
+      <h3 class="part-title">1. 整体网点经营概况一览</h3>
+      <div class="table-scroll" id="outletTable"></div>
+    </div>
+
+    <!-- 第2部分：网点活动率、网均产能趋势 -->
+    <div class="outlet-part">
+      <h3 class="part-title">2. 网点活动率、网均产能趋势</h3>
+      <div class="outlet-range-bar">
+        <span class="range-title">筛选条件</span>
+        <label>起始年月 <select id="outletMonthFrom"></select></label>
+        <label>终止年月 <select id="outletMonthTo"></select></label>
+        <label>机构 <select id="outletBranch"><option value="">所有机构</option></select></label>
+        <label>项目 <select id="outletProject"><option value="">所有项目</option></select></label>
+        <label>证券公司 <select id="outletBroker"><option value="">所有证券公司</option></select></label>
+        <button class="btn btn-ghost btn-sm" id="btnOutletReset">重置</button>
+        <span class="range-hint" id="outletRangeHint"></span>
+      </div>
+      <div class="chart-wrap"><div id="outletTrendChart" class="chart outlet-chart"></div></div>
+      <p class="note">网点活动率=当月活动网点数/网点数，网均产能=当月期交保费/网点数；网点数沿用「网点数配置」页口径。以上筛选仅作用于本趋势图。</p>
+    </div>
+
+    <!-- 第3部分：网点荣誉榜 -->
+    <div class="outlet-part">
+      <h3 class="part-title">3. 网点荣誉榜 <span class="part-sub" id="honorSub"></span></h3>
+      <div class="table-scroll" id="honorTable"></div>
+      <p class="note">当前年月按营业网点（所属机构 × 所属项目 × 券商营业部名称）汇总期交保费，降序取前 10 名；前三名依次授予金、银、铜奖章。</p>
+    </div>
   </section>
 
   <!-- 七、产品分析 -->

@@ -103,6 +103,22 @@ def get_outlet(request: Request):
     return queries.outlet_analysis(_query_filters(request, ("as_of",)), _as_of(q.get("as_of")))
 
 
+@router.get("/outlet-trend")
+def get_outlet_trend(request: Request):
+    q = dict(request.query_params)
+    return queries.outlet_trend(
+        _query_filters(request, ("as_of", "date_from", "date_to")),
+        _as_of(q.get("as_of")), q.get("date_from"), q.get("date_to"),
+    )
+
+
+@router.get("/outlet-honor")
+def get_outlet_honor(request: Request):
+    q = dict(request.query_params)
+    return queries.outlet_honor(_query_filters(request, ("as_of", "limit")),
+                                _as_of(q.get("as_of")), int(q.get("limit") or 10))
+
+
 @router.get("/product")
 def get_product(request: Request):
     q = dict(request.query_params)
