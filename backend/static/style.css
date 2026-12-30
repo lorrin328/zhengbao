@@ -116,6 +116,43 @@ td.na{color:#b8a3a3}
 .btn-sm{padding:5px 10px;font-size:12px;text-decoration:none;display:inline-block}
 #expenseTable td:nth-child(3){text-align:center}
 footer{text-align:center;color:var(--gold-soft);font-size:11px;padding:18px;text-shadow:0 1px 2px rgba(0,0,0,.25)}
+/* ============ 七、产品分析：分部分 + 年月多选 + 饼图 ============ */
+.product-part+.product-part{margin-top:18px;padding-top:16px;border-top:1px dashed var(--border-strong)}
+.part-title{font-size:14px;color:var(--primary);display:flex;align-items:center;gap:7px;margin-bottom:10px}
+.part-title::before{content:"";width:3px;height:14px;border-radius:2px;background:linear-gradient(180deg,var(--gold),var(--gold-deep))}
+.part-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 12px;margin:12px 0;background:var(--head3);border:1px solid var(--border);border-radius:6px}
+.part-bar-label{font-size:13px;font-weight:600;color:var(--primary)}
+.multi-select{position:relative;min-width:230px}
+.ms-trigger{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--border-strong);border-radius:5px;background:#fff;color:var(--text);padding:6px 10px;font-size:12.5px;cursor:pointer;text-align:left}
+.ms-trigger:hover{border-color:var(--primary-2)}
+.ms-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms-arrow{color:var(--muted);font-size:10px;transition:transform .15s}
+.multi-select.open .ms-arrow{transform:rotate(180deg)}
+.ms-panel{display:none;position:absolute;right:0;top:calc(100% + 4px);z-index:50;min-width:250px;max-width:340px;background:#fff;border:1px solid var(--border-strong);border-radius:6px;box-shadow:0 6px 20px rgba(74,8,10,.18);padding:8px}
+.multi-select.open .ms-panel{display:block}
+.ms-actions{display:flex;gap:6px;padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid var(--border)}
+.ms-actions button{flex:1;border:1px solid var(--border-strong);background:var(--head3);color:var(--primary);border-radius:4px;padding:3px 6px;font-size:11.5px;cursor:pointer}
+.ms-actions button:hover{background:#f9dede}
+.ms-list{max-height:220px;overflow-y:auto;display:grid;grid-template-columns:1fr 1fr;gap:2px 8px}
+.ms-item{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text);padding:2px 4px;border-radius:3px;cursor:pointer;white-space:nowrap}
+.ms-item:hover{background:var(--head3)}
+.ms-item input{accent-color:var(--primary);margin:0;cursor:pointer}
+.pie-grid{display:grid;gap:12px}
+.pie-grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pie-grid-2{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+.pie-card{border:1px solid var(--border);border-radius:6px;background:#fffdf9;padding:10px 12px;min-width:0}
+.pie-title{font-size:13px;font-weight:600;color:var(--primary);text-align:center;margin-bottom:4px}
+.pie-chart{width:100%;height:260px}
+.top5-wrap{padding-top:2px}
+.top5-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.top5-table th{background:var(--head3);color:var(--primary);font-weight:600;text-align:center;padding:7px 8px;border-bottom:1px solid var(--border)}
+.top5-table th:first-child,.top5-table td:first-child{text-align:left}
+.top5-table td{padding:8px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums}
+.top5-table tr:last-child td{border-bottom:0}
+.top5-name{display:flex;align-items:center}
+.medal{flex:none;vertical-align:middle;margin-right:5px}
+.rank-num{display:inline-block;width:16px;margin-right:5px;font-size:11px;color:var(--muted)}
+.top5-empty{padding:26px;text-align:center;color:var(--muted);font-size:13px}
 /* ============ 羊年节庆动效：灯笼 + 烟花 ============ */
 @keyframes lanternSwing{
   0%,100%{transform:rotate(-5deg)}
@@ -133,4 +170,5 @@ footer{text-align:center;color:var(--gold-soft);font-size:11px;padding:18px;text
   .kpi-grid{grid-template-columns:repeat(4,1fr)}.import-grid{grid-template-columns:1fr}
   .lantern{display:none}.topbar{padding:14px 24px}
   .kpi-group .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .pie-grid-3,.pie-grid-2{grid-template-columns:1fr}
 }

@@ -6,6 +6,10 @@ const state = {
   granularity: 'month',
   unit: 'wan',
   view: 'board',
+  payMonths: [],
+  topMonths: [],
+  payChartData: null,
+  topChartData: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -102,6 +106,7 @@ async function loadMeta() {
   fill('fKind', m.productKinds);
   fill('fCategory', m.productCategories);
   fill('fValueType', m.productValueTypes);
+  initProductMonthSelects(m.months || []);
   state.targets = (await api('/api/targets')).data;
   state.outletConfig = (await api('/api/outlet-config')).data;
   renderImportLogs();
@@ -369,6 +374,175 @@ function renderProduct(d) {
   $('productTable').innerHTML = buildTable(head, rows);
 }
 
+/* ============ 七、产品分析：年月多选 + 饼图 + 前五产品 ============ */
+const PIE_COLORS = ['#b91c1c','#e8c36a','#c0392b','#d9aa4e','#e88a8a','#f2d089',
+  '#8a1c1c','#c98a3c','#a63737','#e0b462','#7c0f14','#d46b6b','#bf953f','#dc6f6f'];
+
+function initMonthMultiSelect(elId, months, onChange) {
+  const el = $(elId);
+  if (!el) return;
+  const selected = new Set(months);
+  el.innerHTML = '<button type="button" class="ms-trigger"><span class="ms-text"></span><span class="ms-arrow">▼</span></button>' +
+    '<div class="ms-panel"><div class="ms-actions"><button type="button" data-a="all">全选</button>' +
+    '<button type="button" data-a="none">清空</button></div><div class="ms-list"></div></div>';
+  const text = el.querySelector('.ms-text');
+  const list = el.querySelector('.ms-list');
+  list.innerHTML = months.map(m =>
+    `<label class="ms-item"><input type="checkbox" value="${esc(m)}" checked><span>${esc(m)}</span></label>`
+  ).join('');
+  const syncText = () => {
+    if (!selected.size) text.textContent = '请选择年月（可多选）';
+    else if (selected.size === months.length) text.textContent = `全部年月（${months.length} 个月，可多选）`;
+    else {
+      const arr = months.filter(m => selected.has(m));
+      text.textContent = arr.length <= 3 ? arr.join('、') : `${arr[0]} ~ ${arr[arr.length - 1]}（${arr.length} 个月）`;
+    }
+  };
+  let timer;
+  const emit = () => {
+    syncText();
+    clearTimeout(timer);
+    timer = setTimeout(() => onChange([...selected].sort()), 120);
+  };
+  el.querySelector('.ms-trigger').addEventListener('click', e => {
+    e.stopPropagation();
+    el.classList.toggle('open');
+  });
+  list.addEventListener('change', e => {
+    const cb = e.target;
+    if (cb.type !== 'checkbox') return;
+    if (cb.checked) selected.add(cb.value); else selected.delete(cb.value);
+    emit();
+  });
+  el.querySelector('.ms-actions').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.a === 'all') months.forEach(m => selected.add(m));
+    else selected.clear();
+    list.querySelectorAll('input[type=checkbox]').forEach(cb => { cb.checked = selected.has(cb.value); });
+    emit();
+  });
+  document.addEventListener('click', e => { if (!el.contains(e.target)) el.classList.remove('open'); });
+  syncText();
+}
+
+function initProductMonthSelects(months) {
+  state.payMonths = [...months];
+  state.topMonths = [...months];
+  initMonthMultiSelect('msPayMonths', months, sel => {
+    state.payMonths = sel;
+    loadPayTermCharts();
+  });
+  initMonthMultiSelect('msTopMonths', months, sel => {
+    state.topMonths = sel;
+    loadTopProductCharts();
+  });
+}
+
+async function fetchProductCharts(months) {
+  return api('/api/product-charts?months=' + encodeURIComponent((months || []).join(',')));
+}
+async function loadPayTermCharts() {
+  try {
+    const d = await fetchProductCharts(state.payMonths);
+    state.payChartData = d.data.payTerm;
+    renderPayTermCharts(state.payChartData);
+  } catch (e) { alert('缴期占比加载失败：' + e.message); }
+}
+async function loadTopProductCharts() {
+  try {
+    const d = await fetchProductCharts(state.topMonths);
+    state.topChartData = d.data.productShare;
+    renderTopProducts(state.topChartData);
+  } catch (e) { alert('产品规模保费加载失败：' + e.message); }
+}
+
+function fmtChartMoney(yuan) {
+  const v = state.unit === 'wan' ? yuan / 10000 : yuan;
+  return v.toLocaleString('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2}) +
+    (state.unit === 'wan' ? ' 万元' : ' 元');
+}
+
+function bindPieResize(elId) {
+  const el = $(elId);
+  if (!el || el._resizeBound) return;
+  el._resizeBound = true;
+  const doResize = () => {
+    const c = echarts.getInstanceByDom(el);
+    if (c) c.resize();
+  };
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(doResize).observe(el);
+  window.addEventListener('resize', doResize);
+}
+
+function renderPie(elId, items, total, labelMode) {
+  const el = $(elId);
+  if (!el) return;
+  const div = state.unit === 'wan' ? 10000 : 1;
+  const data = (items || []).map(x => ({
+    name: x.name, value: +(x.value / div).toFixed(2), share: x.share, raw: x.value,
+  }));
+  const hasData = data.length > 0 && total > 0;
+  const chart = echarts.getInstanceByDom(el) || echarts.init(el);
+  chart.setOption({
+    color: PIE_COLORS,
+    tooltip: {
+      trigger: 'item',
+      formatter: p => `${esc(p.name)}<br/>规模保费：${fmtChartMoney(p.data.raw)}<br/>占比：${p.data.share === null ? '—' : (p.data.share * 100).toFixed(2) + '%'}`,
+    },
+    title: hasData ? {show: false} : {
+      text: '所选年月暂无正数数据', left: 'center', top: 'middle',
+      textStyle: {color: '#8a6a6a', fontSize: 13, fontWeight: 'normal'},
+    },
+    series: [{
+      type: 'pie', radius: ['38%', '68%'], center: ['50%', '52%'],
+      avoidLabelOverlap: true,
+      itemStyle: {borderColor: '#fff', borderWidth: 1.5},
+      label: {
+        show: true, fontSize: 11, color: '#3a1f1f',
+        formatter: p => labelMode === 'product'
+          ? (p.percent >= 5 ? p.percent.toFixed(1) + '%' : '')
+          : (p.percent >= 2 ? `${p.name} ${p.percent.toFixed(1)}%` : ''),
+      },
+      labelLine: {show: true, length: 7, length2: 9},
+      data,
+    }],
+  }, true);
+  bindPieResize(elId);
+  chart.resize();
+}
+
+function renderPayTermCharts(d) {
+  if (!d) return;
+  renderPie('piePayResource', d.resource.items, d.resource.total, 'term');
+  renderPie('piePayValue', d.value.items, d.value.total, 'term');
+  renderPie('piePayAll', d.all.items, d.all.total, 'term');
+}
+
+function medalSvg(rank) {
+  const cfg = {1: ['#f9dc85', '#c48f1d', '1'], 2: ['#e2e6eb', '#8d97a3', '2'],
+               3: ['#e8b487', '#a15f2c', '3']}[rank];
+  return `<svg class="medal" width="16" height="18" viewBox="0 0 16 18" aria-hidden="true">` +
+    `<path d="M4 0 L7 7 L5 8 L2 1 Z" fill="${cfg[1]}" opacity=".85"/>` +
+    `<path d="M12 0 L9 7 L11 8 L14 1 Z" fill="${cfg[1]}" opacity=".85"/>` +
+    `<circle cx="8" cy="12" r="5.6" fill="${cfg[0]}" stroke="${cfg[1]}" stroke-width="1"/>` +
+    `<text x="8" y="14.5" text-anchor="middle" font-size="7" font-weight="700" fill="#5b3208">${cfg[2]}</text></svg>`;
+}
+
+function renderTopProducts(d) {
+  const items = (d && d.top5) || [];
+  if (!items.length) {
+    $('top5Table').innerHTML = '<div class="top5-empty">所选年月暂无正数规模保费数据</div>';
+    return;
+  }
+  const rows = items.map((it, i) =>
+    `<tr><td class="top5-name">${i < 3 ? medalSvg(i + 1) : `<span class="rank-num">${i + 1}</span>`}${esc(it.name)}</td>` +
+    cell(fmtMoney(it.value)) + cell(fmtRate(it.share)) + '</tr>'
+  ).join('');
+  $('top5Table').innerHTML = '<table class="top5-table"><thead><tr><th>产品名称</th><th>规模保费</th><th>规模保费占比</th></tr></thead><tbody>' +
+    rows + '</tbody></table>';
+}
+
 /* ============ 费用分析（独立视图） ============ */
 function renderExpense(d) {
   const data = (d && d.data) || {};
@@ -567,6 +741,8 @@ function bind() {
     state.unit = e.target.value;
     renderAll();
     if (state.trend) renderTrend(state.trend);
+    if (state.payChartData) renderPayTermCharts(state.payChartData);
+    if (state.topChartData) renderTopProducts(state.topChartData);
     if (state.view === 'expense') renderExpense(state.expense);
   });
   $('expSearch').addEventListener('input', () => renderExpense(state.expense));
@@ -638,5 +814,7 @@ function bind() {
   bind();
   await loadMeta();
   await loadBoard();
+  await loadPayTermCharts();
+  await loadTopProductCharts();
   await loadExpense();
 })();

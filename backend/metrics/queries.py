@@ -139,6 +139,9 @@ def get_meta() -> Dict:
         max_d = conn.execute("SELECT MAX(business_date) FROM raw_business").fetchone()[0]
         years = [r[0] for r in conn.execute(
             "SELECT DISTINCT year FROM raw_business ORDER BY year").fetchall()]
+        months = [r[0] for r in conn.execute(
+            "SELECT DISTINCT year_month FROM raw_business "
+            "WHERE year_month IS NOT NULL AND year_month <> '' ORDER BY year_month").fetchall()]
         branches = [r[0] for r in conn.execute(
             "SELECT DISTINCT branch FROM raw_business WHERE branch IS NOT NULL ORDER BY branch").fetchall()]
         projects = [r[0] for r in conn.execute(
@@ -162,7 +165,7 @@ def get_meta() -> Dict:
     return {
         "asOf": max_d, "minDate": min_d, "today": today.isoformat(),
         "periodLabels": _period_labels(today),
-        "years": years, "branches": branches, "projects": projects,
+        "years": years, "months": months, "branches": branches, "projects": projects,
         "brokers": brokers, "productKinds": kinds, "productCategories": cats,
         "productValueTypes": vtypes,
         "counts": {"business": biz_count, "hr": hr_count, "expense": exp_count},
@@ -798,6 +801,54 @@ def product_analysis(filters: Dict, as_of: str) -> Dict:
     return _wrap("产品分析（年化规保 / 产品合计占比）", "元 / %",
                  {"rows": out, "resourceBuckets": res_buckets,
                   "valueBuckets": val_buckets, "allBuckets": all_buckets}, as_of)
+
+
+PAY_BUCKETS = ["趸交", "3年", "5年", "6年", "10年", "15年及以上", "其他"]
+
+
+def _share_pie(agg: Dict[str, int], order: Optional[List[str]] = None) -> Dict:
+    """按正数金额生成占比结构；分母为各正数项之和，负数冲正不进入饼图。"""
+    pos = {k: v for k, v in agg.items() if v > 0}
+    keys = ([k for k in order if k in pos] if order
+            else sorted(pos, key=lambda k: -pos[k]))
+    total = sum(pos[k] for k in keys)
+    items = [{"name": k, "value": fen_to_yuan(pos[k]),
+              "share": (pos[k] / total if total else None)} for k in keys]
+    return {"items": items, "total": fen_to_yuan(total)}
+
+
+def product_charts(filters: Dict, as_of: str, months: Optional[List[str]] = None) -> Dict:
+    """产品分析图表数据：按所选年月汇总年化规保（规模保费）。
+
+    months=None 表示全部年月；[] 表示未选年月（返回空结构）。
+    """
+    rows = fetch_business(filters)
+    if months is None:
+        months = sorted({r["year_month"] for r in rows if r.get("year_month")})
+    sel = set(months)
+    rows = [r for r in rows if r.get("year_month") in sel]
+
+    def bucket_sum(pred) -> Dict[str, int]:
+        agg = defaultdict(int)
+        for r in rows:
+            if pred(r):
+                agg[r.get("pay_bucket") or "其他"] += r["nianhua_guibao_fen"]
+        return agg
+
+    pay_term = {
+        "buckets": PAY_BUCKETS,
+        "resource": _share_pie(bucket_sum(lambda r: r["product_value_type"] == "资源型"), PAY_BUCKETS),
+        "value": _share_pie(bucket_sum(lambda r: r["product_value_type"] != "资源型"), PAY_BUCKETS),
+        "all": _share_pie(bucket_sum(lambda r: True), PAY_BUCKETS),
+    }
+    by_product = defaultdict(int)
+    for r in rows:
+        name = (r.get("product_name") or "未命名产品").strip()
+        by_product[name] += r["nianhua_guibao_fen"]
+    share = _share_pie(by_product)
+    return _wrap("产品分析图表（年化规保 / 规模保费占比）", "元 / %",
+                 {"months": months, "payTerm": pay_term,
+                  "productShare": {**share, "top5": share["items"][:5]}}, as_of)
 
 
 # ============ 费用分析（独立视图） ============
