@@ -1,4 +1,5 @@
 """统一指标查询与聚合。所有公式调用 metrics.formulas，前端不重复实现。"""
+import calendar
 from collections import defaultdict
 from datetime import date, timedelta
 from typing import Dict, List, Optional, Tuple
@@ -761,9 +762,24 @@ def outlet_analysis(filters: Dict, as_of: str) -> Dict:
 
 # ============ 七、产品分析 ============
 
-def product_analysis(filters: Dict, as_of: str) -> Dict:
+def _month_window(date_from: Optional[str], date_to: Optional[str]) -> Optional[Tuple[str, str]]:
+    """起止年月（YYYY-MM）转换为自然日闭区间；缺省一端不设界。"""
+    if not date_from and not date_to:
+        return None
+    start = f"{date_from}-01" if date_from else "0000-01-01"
+    if date_to:
+        y, m = (int(x) for x in str(date_to).split("-")[:2])
+        end = f"{y:04d}-{m:02d}-{calendar.monthrange(y, m)[1]:02d}"
+    else:
+        end = "9999-12-31"
+    return (start, end)
+
+
+def product_analysis(filters: Dict, as_of: str,
+                     date_from: Optional[str] = None,
+                     date_to: Optional[str] = None) -> Dict:
     d = _parse_d(as_of)
-    wins = _windows(d)
+    win = _month_window(date_from, date_to) or _windows(d)["year"]
     rows = fetch_business(filters)
     display = _append_summary_display(_row_groups(rows))
 
@@ -772,7 +788,7 @@ def product_analysis(filters: Dict, as_of: str) -> Dict:
     all_buckets = val_buckets
     out = []
     for b, p, rs, summary, pairs in display:
-        cur = [r for r in rs if _in_window(r["business_date"], wins["year"])]
+        cur = [r for r in rs if _in_window(r["business_date"], win)]
         res = defaultdict(int)
         val = defaultdict(int)
         for r in cur:
@@ -817,13 +833,19 @@ def _share_pie(agg: Dict[str, int], order: Optional[List[str]] = None) -> Dict:
     return {"items": items, "total": fen_to_yuan(total)}
 
 
-def product_charts(filters: Dict, as_of: str, months: Optional[List[str]] = None) -> Dict:
-    """产品分析图表数据：按所选年月汇总年化规保（规模保费）。
+def product_charts(filters: Dict, as_of: str, months: Optional[List[str]] = None,
+                   date_from: Optional[str] = None, date_to: Optional[str] = None) -> Dict:
+    """产品分析图表数据：按所选年月/起止年月汇总年化规保（规模保费）。
 
     months=None 表示全部年月；[] 表示未选年月（返回空结构）。
+    date_from/date_to 优先，按其闭区间确定纳入的年月。
     """
     rows = fetch_business(filters)
-    if months is None:
+    if date_from or date_to:
+        lo, hi = date_from or "0000-01", date_to or "9999-12"
+        months = sorted({r["year_month"] for r in rows
+                         if r.get("year_month") and lo <= r["year_month"] <= hi})
+    elif months is None:
         months = sorted({r["year_month"] for r in rows if r.get("year_month")})
     sel = set(months)
     rows = [r for r in rows if r.get("year_month") in sel]

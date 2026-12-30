@@ -6,8 +6,7 @@ const state = {
   granularity: 'month',
   unit: 'wan',
   view: 'board',
-  payMonths: [],
-  topMonths: [],
+  productData: null,
   payChartData: null,
   topChartData: null,
 };
@@ -106,7 +105,7 @@ async function loadMeta() {
   fill('fKind', m.productKinds);
   fill('fCategory', m.productCategories);
   fill('fValueType', m.productValueTypes);
-  initProductMonthSelects(m.months || []);
+  fillProductMonthSelects(m.months || []);
   state.targets = (await api('/api/targets')).data;
   state.outletConfig = (await api('/api/outlet-config')).data;
   renderImportLogs();
@@ -150,7 +149,6 @@ function renderAll() {
   renderOpening(b.opening);
   renderHR(b.hr);
   renderOutlet(b.outlet);
-  renderProduct(b.product);
   renderSupervision(b.opening, b.alerts);
 }
 
@@ -374,87 +372,44 @@ function renderProduct(d) {
   $('productTable').innerHTML = buildTable(head, rows);
 }
 
-/* ============ 七、产品分析：年月多选 + 饼图 + 前五产品 ============ */
+/* ============ 七、产品分析：统一区间 + 表格/饼图/前五 ============ */
 const PIE_COLORS = ['#b91c1c','#e8c36a','#c0392b','#d9aa4e','#e88a8a','#f2d089',
   '#8a1c1c','#c98a3c','#a63737','#e0b462','#7c0f14','#d46b6b','#bf953f','#dc6f6f'];
 
-function initMonthMultiSelect(elId, months, onChange) {
-  const el = $(elId);
-  if (!el) return;
-  const selected = new Set(months);
-  el.innerHTML = '<button type="button" class="ms-trigger"><span class="ms-text"></span><span class="ms-arrow">▼</span></button>' +
-    '<div class="ms-panel"><div class="ms-actions"><button type="button" data-a="all">全选</button>' +
-    '<button type="button" data-a="none">清空</button></div><div class="ms-list"></div></div>';
-  const text = el.querySelector('.ms-text');
-  const list = el.querySelector('.ms-list');
-  list.innerHTML = months.map(m =>
-    `<label class="ms-item"><input type="checkbox" value="${esc(m)}" checked><span>${esc(m)}</span></label>`
-  ).join('');
-  const syncText = () => {
-    if (!selected.size) text.textContent = '请选择年月（可多选）';
-    else if (selected.size === months.length) text.textContent = `全部年月（${months.length} 个月，可多选）`;
-    else {
-      const arr = months.filter(m => selected.has(m));
-      text.textContent = arr.length <= 3 ? arr.join('、') : `${arr[0]} ~ ${arr[arr.length - 1]}（${arr.length} 个月）`;
-    }
-  };
-  let timer;
-  const emit = () => {
-    syncText();
-    clearTimeout(timer);
-    timer = setTimeout(() => onChange([...selected].sort()), 120);
-  };
-  el.querySelector('.ms-trigger').addEventListener('click', e => {
-    e.stopPropagation();
-    el.classList.toggle('open');
-  });
-  list.addEventListener('change', e => {
-    const cb = e.target;
-    if (cb.type !== 'checkbox') return;
-    if (cb.checked) selected.add(cb.value); else selected.delete(cb.value);
-    emit();
-  });
-  el.querySelector('.ms-actions').addEventListener('click', e => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    if (b.dataset.a === 'all') months.forEach(m => selected.add(m));
-    else selected.clear();
-    list.querySelectorAll('input[type=checkbox]').forEach(cb => { cb.checked = selected.has(cb.value); });
-    emit();
-  });
-  document.addEventListener('click', e => { if (!el.contains(e.target)) el.classList.remove('open'); });
-  syncText();
-}
-
-function initProductMonthSelects(months) {
-  state.payMonths = [...months];
-  state.topMonths = [...months];
-  initMonthMultiSelect('msPayMonths', months, sel => {
-    state.payMonths = sel;
-    loadPayTermCharts();
-  });
-  initMonthMultiSelect('msTopMonths', months, sel => {
-    state.topMonths = sel;
-    loadTopProductCharts();
+function fillProductMonthSelects(months) {
+  const opts = months.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+  ['productMonthFrom', 'productMonthTo'].forEach(id => {
+    const el = $(id);
+    if (!el) return;
+    el.innerHTML = opts;
+    el.value = id === 'productMonthFrom' ? (months[0] || '') : (months[months.length - 1] || '');
   });
 }
 
-async function fetchProductCharts(months) {
-  return api('/api/product-charts?months=' + encodeURIComponent((months || []).join(',')));
+function productRange() {
+  let a = getVal('productMonthFrom'), b = getVal('productMonthTo');
+  if (a && b && a > b) [a, b] = [b, a];
+  return {from: a, to: b};
 }
-async function loadPayTermCharts() {
+
+async function loadProductSections() {
+  const {from, to} = productRange();
+  const qs = new URLSearchParams();
+  if (from) qs.set('date_from', from);
+  if (to) qs.set('date_to', to);
+  $('productRangeHint').textContent = from && to ? `${from} ~ ${to}` : '—';
   try {
-    const d = await fetchProductCharts(state.payMonths);
-    state.payChartData = d.data.payTerm;
+    const [prod, charts] = await Promise.all([
+      api('/api/product?' + qs.toString()),
+      api('/api/product-charts?' + qs.toString()),
+    ]);
+    state.productData = prod;
+    state.payChartData = charts.data.payTerm;
+    state.topChartData = charts.data.productShare;
+    renderProduct(state.productData);
     renderPayTermCharts(state.payChartData);
-  } catch (e) { alert('缴期占比加载失败：' + e.message); }
-}
-async function loadTopProductCharts() {
-  try {
-    const d = await fetchProductCharts(state.topMonths);
-    state.topChartData = d.data.productShare;
     renderTopProducts(state.topChartData);
-  } catch (e) { alert('产品规模保费加载失败：' + e.message); }
+  } catch (e) { alert('产品分析加载失败：' + e.message); }
 }
 
 function fmtChartMoney(yuan) {
@@ -733,6 +688,8 @@ function bind() {
   // 趋势下拉与时间粒度只刷新业务趋势；达成口径/截至日刷新全看板
   TREND_FILTER_IDS.forEach(id => $(id).addEventListener('change', loadTrend));
   GLOBAL_FILTER_IDS.forEach(id => $(id).addEventListener('change', loadBoard));
+  $('productMonthFrom').addEventListener('change', loadProductSections);
+  $('productMonthTo').addEventListener('change', loadProductSections);
   $('btnReset').addEventListener('click', () => {
     TREND_FILTER_IDS.forEach(id => { $(id).value = ''; });
     loadTrend();
@@ -741,6 +698,7 @@ function bind() {
     state.unit = e.target.value;
     renderAll();
     if (state.trend) renderTrend(state.trend);
+    if (state.productData) renderProduct(state.productData);
     if (state.payChartData) renderPayTermCharts(state.payChartData);
     if (state.topChartData) renderTopProducts(state.topChartData);
     if (state.view === 'expense') renderExpense(state.expense);
@@ -814,7 +772,6 @@ function bind() {
   bind();
   await loadMeta();
   await loadBoard();
-  await loadPayTermCharts();
-  await loadTopProductCharts();
+  await loadProductSections();
   await loadExpense();
 })();

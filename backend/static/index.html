@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>证保经营分析看板</title>
-<link rel="stylesheet" href="/static/style.css?v=17">
+<link rel="stylesheet" href="/static/style.css?v=18">
 <script src="/static/echarts.min.js"></script>
 </head>
 <body>
@@ -170,37 +170,35 @@
   <section class="module" id="mod-product">
     <div class="module-head">
       <h2><span class="idx">七</span>产品分析</h2>
-      <span class="module-tip">按年化规保统计（当年累计）</span>
+      <span class="module-tip">按年化规保统计 · 统一区间控制全部三部分</span>
+    </div>
+    <div class="product-range-bar">
+      <span class="range-title">统计区间</span>
+      <label>起始年月 <select id="productMonthFrom"></select></label>
+      <label>终止年月 <select id="productMonthTo"></select></label>
+      <span class="range-hint" id="productRangeHint"></span>
     </div>
 
     <!-- 第1部分：产品缴期分析 -->
     <div class="product-part">
       <h3 class="part-title">1. 产品缴期分析</h3>
       <div class="table-scroll" id="productTable"></div>
-      <div class="part-bar">
-        <span class="part-bar-label">分缴期占比</span>
-        <div class="multi-select" id="msPayMonths"></div>
-      </div>
-      <div class="pie-grid pie-grid-3">
+      <div class="pie-grid pie-grid-3" style="margin-top:12px">
         <div class="pie-card"><div class="pie-title">资源型产品分缴期占比</div><div id="piePayResource" class="pie-chart"></div></div>
         <div class="pie-card"><div class="pie-title">价值型产品分缴期占比</div><div id="piePayValue" class="pie-chart"></div></div>
         <div class="pie-card"><div class="pie-title">所有产品分缴期占比</div><div id="piePayAll" class="pie-chart"></div></div>
       </div>
-      <p class="note">产品种类/产品分类/产品类型按官方《产品分类》表精确映射（未收录产品回退启发式派生）；仅福满多、福满多（至尊）、稳多多为资源型产品，其他均为价值型。「产品合计」按交期统计各交期年化规保占产品合计的百分比，全品计为 100%。下方三个饼图按所选年月汇总年化规保，分别展示资源型/价值型/全部产品内部各缴期占比（以正数金额合计为分母，冲正负数不计入）。</p>
+      <p class="note">产品种类/产品分类/产品类型按官方《产品分类》表精确映射（未收录产品回退启发式派生）；仅福满多、福满多（至尊）、稳多多为资源型产品，其他均为价值型。「产品合计」按交期统计各交期年化规保占产品合计的百分比，全品计为 100%。上方表格与三个饼图均按所选起止年月汇总年化规保，饼图分别展示资源型/价值型/全部产品内部各缴期占比（以正数金额合计为分母，冲正负数不计入）。</p>
     </div>
 
     <!-- 第2部分：产品规模保费分析 -->
     <div class="product-part">
       <h3 class="part-title">2. 产品规模保费分析</h3>
-      <div class="part-bar">
-        <span class="part-bar-label">各产品规模保费占比 / 前五产品</span>
-        <div class="multi-select" id="msTopMonths"></div>
-      </div>
       <div class="pie-grid pie-grid-2">
         <div class="pie-card"><div class="pie-title">各产品规模保费占比</div><div id="pieProductShare" class="pie-chart"></div></div>
         <div class="pie-card"><div class="pie-title">规模保费前五产品</div><div class="top5-wrap" id="top5Table"></div></div>
       </div>
-      <p class="note">规模保费=年化规保；饼图按所选年月汇总各产品规模保费占比（正数合计为分母，冲正负数不计入），右侧按规模保费降序列示前五名，前三名以金/银/铜标识。</p>
+      <p class="note">规模保费=年化规保；按所选起止年月汇总各产品规模保费占比（正数合计为分母，冲正负数不计入），右侧按规模保费降序列示前五名，前三名以金/银/铜标识。</p>
     </div>
   </section>
 
@@ -308,7 +306,7 @@
 
 <footer>证保工作台 · FastAPI + SQLite + ECharts · 内网免鉴权部署</footer>
 
-<script src="/static/app.js?v=14"></script>
+<script src="/static/app.js?v=15"></script>
 <script src="/static/festive.js?v=1"></script>
 </body>
 </html>

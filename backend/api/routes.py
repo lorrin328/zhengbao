@@ -106,7 +106,8 @@ def get_outlet(request: Request):
 @router.get("/product")
 def get_product(request: Request):
     q = dict(request.query_params)
-    return queries.product_analysis(_query_filters(request, ("as_of",)), _as_of(q.get("as_of")))
+    return queries.product_analysis(_query_filters(request, ("as_of", "date_from", "date_to")),
+                                    _as_of(q.get("as_of")), q.get("date_from"), q.get("date_to"))
 
 
 @router.get("/product-charts")
@@ -114,8 +115,9 @@ def get_product_charts(request: Request):
     q = dict(request.query_params)
     raw = q.get("months")
     months = None if raw is None else [m.strip() for m in raw.split(",") if m.strip()]
-    return queries.product_charts(_query_filters(request, ("as_of", "months")),
-                                  _as_of(q.get("as_of")), months)
+    return queries.product_charts(_query_filters(request, ("as_of", "months", "date_from", "date_to")),
+                                  _as_of(q.get("as_of")), months,
+                                  q.get("date_from"), q.get("date_to"))
 
 
 @router.get("/expense")
