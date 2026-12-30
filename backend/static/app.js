@@ -172,10 +172,15 @@ function renderKeyMetrics(d) {
     return Number(v).toLocaleString('zh-CN', {maximumFractionDigits: 2});
   };
   const unitOf = (kind) => ({money: '万元', int: '个'}[kind] || '');
-  $('keyKpiGrid').innerHTML = items.map(it => {
-    const hasVal = it.value !== null && it.value !== undefined && !Number.isNaN(it.value);
-    return `<div class="kpi"><div class="k-label">${esc(it.name)}</div>` +
-      `<div class="k-val">${fmt(it)}${hasVal ? `<span class="k-unit">${unitOf(it.kind)}</span>` : ''}</div></div>`;
+  const groups = d.data.groups || [{title: '', items: items}];
+  $('keyKpiGrid').innerHTML = groups.map(g => {
+    const cards = g.items.map(it => {
+      const hasVal = it.value !== null && it.value !== undefined && !Number.isNaN(it.value);
+      return `<div class="kpi"><div class="k-label">${esc(it.name)}</div>` +
+        `<div class="k-val">${fmt(it)}${hasVal ? `<span class="k-unit">${unitOf(it.kind)}</span>` : ''}</div></div>`;
+    }).join('');
+    return `<div class="kpi-group"><div class="kpi-group-title">${esc(g.title)}</div>` +
+      `<div class="kpi-grid key-kpi-grid" style="grid-template-columns:repeat(${g.items.length},minmax(120px,1fr))">${cards}</div></div>`;
   }).join('');
 }
 

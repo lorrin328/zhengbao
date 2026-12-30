@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>证保经营分析看板</title>
-<link rel="stylesheet" href="/static/style.css?v=15">
+<link rel="stylesheet" href="/static/style.css?v=16">
 <script src="/static/echarts.min.js"></script>
 </head>
 <body>
@@ -122,8 +122,8 @@
     <div class="module-head">
       <h2><span class="idx">二</span>当年证保关键指标</h2>
     </div>
-    <div class="kpi-grid key-kpi-grid" id="keyKpiGrid"></div>
-    <p class="note">当年开单率/人均产能/网点活动率/网均产能均为月均口径：逐月求和再相除，每月平均在职人力=(当月月初人力+当月月末人力)/2，与下方「人员分析」「网点分析」当年列一致；百万专员/百万网点按当年期交保费≥100万元的去重工号/网点统计。</p>
+    <div class="key-kpi-groups" id="keyKpiGrid"></div>
+    <p class="note">达成率=当年期交保费/当年目标，与下方「业务达成情况」当年列一致；当年开单率/人均产能/网点活动率/网均产能均为月均口径：逐月求和再相除，每月平均在职人力=(当月月初人力+当月月末人力)/2；百万专员/百万网点按当年期交保费≥100万元的去重工号/网点统计。</p>
   </section>
 
   <!-- 三、业务达成情况 -->
@@ -280,7 +280,7 @@
 
 <footer>证保工作台 · FastAPI + SQLite + ECharts · 内网免鉴权部署</footer>
 
-<script src="/static/app.js?v=12"></script>
+<script src="/static/app.js?v=13"></script>
 <script src="/static/festive.js?v=1"></script>
 </body>
 </html>

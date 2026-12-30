@@ -69,7 +69,10 @@ main, #viewBoard, #viewSupervision, #viewExpense, #viewImport, #viewTargets, #vi
 .kpi{background:var(--head3);border:1px solid var(--border);border-radius:6px;padding:10px 12px}
 .kpi .k-label{font-size:12px;color:var(--muted)}
 .kpi .k-val{font-size:18px;font-weight:600;color:var(--primary);margin-top:4px;white-space:nowrap}
-.key-kpi-grid{margin-bottom:8px}
+.key-kpi-groups{display:flex;flex-direction:column;gap:12px;margin-bottom:8px}
+.kpi-group-title{font-size:13px;font-weight:600;color:var(--primary);display:flex;align-items:center;gap:7px;margin-bottom:7px}
+.kpi-group-title::before{content:"";width:3px;height:14px;border-radius:2px;background:linear-gradient(180deg,var(--gold),var(--gold-deep))}
+.key-kpi-grid{margin-bottom:0}
 .key-kpi-grid .kpi{background:linear-gradient(180deg,#fffdf9,#fdf0ea);border-color:var(--gold-soft);border-top:2px solid var(--gold)}
 .key-kpi-grid .kpi .k-val{font-size:20px}
 .k-unit{font-size:12px;font-weight:400;color:var(--muted);margin-left:3px;white-space:nowrap}
@@ -129,4 +132,5 @@ footer{text-align:center;color:var(--gold-soft);font-size:11px;padding:18px;text
 @media(max-width:1200px){
   .kpi-grid{grid-template-columns:repeat(4,1fr)}.import-grid{grid-template-columns:1fr}
   .lantern{display:none}.topbar{padding:14px 24px}
+  .kpi-group .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
