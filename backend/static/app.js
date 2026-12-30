@@ -428,7 +428,7 @@ function renderOutletTrend(d) {
           `<br/>活动网点：${m.activeOutlets ?? '—'} / ${data.outletCount ?? '—'}`;
       }},
     legend: {data: ['网点活动率', '网均产能'], top: 0},
-    grid: {left: 64, right: 76, top: 38, bottom: 48},
+    grid: {left: 64, right: 76, top: 46, bottom: 48},
     xAxis: {type: 'category', data: months.map(x => x.month), axisLabel: {fontSize: 11}},
     yAxis: [
       {type: 'value', name: '网点活动率', min: 0, nameTextStyle: {fontSize: 11},
@@ -440,10 +440,14 @@ function renderOutletTrend(d) {
     series: [
       {name: '网点活动率', type: 'line', smooth: true, symbolSize: 6, yAxisIndex: 0,
        data: months.map(x => x.activeRate === null ? null : +(x.activeRate * 100).toFixed(2)),
-       itemStyle: {color: '#b91c1c'}, lineStyle: {width: 2.5}},
+       itemStyle: {color: '#b91c1c'}, lineStyle: {width: 2.5},
+       label: {show: true, position: 'top', distance: 5, fontSize: 10, color: '#b91c1c',
+               formatter: p => p.value === null || p.value === undefined ? '' : Number(p.value).toFixed(1) + '%'}},
       {name: '网均产能', type: 'line', smooth: true, symbolSize: 6, yAxisIndex: 1,
        data: months.map(x => x.avgOutletProd === null ? null : +(x.avgOutletProd / div).toFixed(2)),
-       itemStyle: {color: '#d9aa4e'}, lineStyle: {width: 2.5}},
+       itemStyle: {color: '#c4901e'}, lineStyle: {width: 2.5},
+       label: {show: true, position: 'bottom', distance: 5, fontSize: 10, color: '#a47618',
+               formatter: p => p.value === null || p.value === undefined ? '' : Number(p.value).toLocaleString('zh-CN', {maximumFractionDigits: state.unit === 'wan' ? 1 : 0})}},
     ],
   }, true);
   if (!_outletChartResizeBound) {
@@ -459,13 +463,9 @@ function renderOutletTrend(d) {
   requestAnimationFrame(() => chart.resize());
 }
 
-function renderOutletHonor(d) {
-  const data = (d && d.data) || {};
-  const items = data.items || [];
-  $('honorSub').textContent = data.month ? `（${data.month}）` : '';
-  if (!items.length) {
-    $('honorTable').innerHTML = '<div class="top5-empty">当前年月暂无营业网点期交保费数据</div>';
-    return;
+function honorTableHtml(items) {
+  if (!items || !items.length) {
+    return '<div class="top5-empty">当期暂无营业网点期交保费数据</div>';
   }
   const rows = items.map(it =>
     `<tr class="${it.rank <= 3 ? 'top3' : ''}">` +
@@ -475,8 +475,20 @@ function renderOutletHonor(d) {
     `<td class="honor-name">${esc(it.outlet)}</td>` +
     cell(fmtMoney(it.qijiao), 'honor-money') + '</tr>'
   ).join('');
-  $('honorTable').innerHTML = '<table class="honor-table"><thead><tr><th>名次</th><th>所属机构</th><th>所属项目</th><th>券商营业部名称</th><th>期交保费</th></tr></thead><tbody>' +
+  return '<table class="honor-table"><thead><tr><th>名次</th><th>所属机构</th><th>所属项目</th><th>券商营业部名称</th><th>期交保费</th></tr></thead><tbody>' +
     rows + '</tbody></table>';
+}
+
+function renderOutletHonor(d) {
+  const data = (d && d.data) || {};
+  $('honorSub').textContent = '';
+  $('honorTable').innerHTML =
+    '<div class="honor-grid">' +
+      `<div class="honor-col"><h4 class="honor-col-title">当月${data.month ? `（${esc(data.month)}）` : ''}</h4>` +
+        honorTableHtml(data.monthItems || data.items || []) + '</div>' +
+      `<div class="honor-col"><h4 class="honor-col-title">当年${data.year ? `（${esc(data.year)}年）` : ''}</h4>` +
+        honorTableHtml(data.yearItems || []) + '</div>' +
+    '</div>';
 }
 
 /* ============ 七、产品分析 ============ */

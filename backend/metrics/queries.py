@@ -794,22 +794,32 @@ def outlet_trend(filters: Dict, as_of: str,
                   "dateFrom": date_from, "dateTo": date_to}, as_of)
 
 
-def outlet_honor(filters: Dict, as_of: str, limit: int = 10) -> Dict:
-    """当前年月网点荣誉榜：按该月期交保费降序取前 N 家营业网点。"""
-    d = _parse_d(as_of)
-    win = _windows(d)["month"]
-    rows = fetch_business(filters)
+def _honor_top(rows: List[Dict], win: Tuple[str, str], limit: int) -> Tuple[List[Dict], int]:
+    """在指定窗口内按营业网点汇总期交保费，降序取前 N 家。"""
     agg = defaultdict(int)
     for r in rows:
         if r["outlet_name"] and _in_window(r["business_date"], win):
             agg[(r["branch"] or "—", r["project_name"] or "—", r["outlet_name"])] += r["qijiao_fen"]
-    top = sorted(agg.items(), key=lambda x: (-x[1], x[0]))[:max(1, int(limit))]
+    top = sorted(agg.items(), key=lambda x: (-x[1], x[0]))[:limit]
     items = [{"rank": i + 1, "branch": b, "project": p, "outlet": o,
               "qijiao": fen_to_yuan(fen)}
              for i, ((b, p, o), fen) in enumerate(top)]
+    return items, len(agg)
+
+
+def outlet_honor(filters: Dict, as_of: str, limit: int = 10) -> Dict:
+    """网点荣誉榜：当月与当年两张前 N 榜单，均按期交保费降序。"""
+    d = _parse_d(as_of)
+    wins = _windows(d)
+    rows = fetch_business(filters)
+    lim = max(1, int(limit))
+    month_items, month_total = _honor_top(rows, wins["month"], lim)
+    year_items, year_total = _honor_top(rows, wins["year"], lim)
     return _wrap("网点荣誉榜", "元",
-                 {"month": win[0][:7], "asOf": as_of, "limit": max(1, int(limit)),
-                  "totalOutlets": len(agg), "items": items}, as_of)
+                 {"month": wins["month"][0][:7], "year": str(d.year), "asOf": as_of,
+                  "limit": lim, "monthItems": month_items, "yearItems": year_items,
+                  "monthOutlets": month_total, "yearOutlets": year_total,
+                  "items": month_items, "totalOutlets": month_total}, as_of)
 
 
 # ============ 七、产品分析 ============

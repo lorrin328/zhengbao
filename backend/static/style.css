@@ -150,13 +150,17 @@ footer{text-align:center;color:var(--gold-soft);font-size:11px;padding:18px;text
 .outlet-range-bar select{border:1px solid var(--border-strong);border-radius:5px;padding:5px 8px;font-size:12.5px;background:#fff;color:var(--text);min-width:104px}
 .outlet-range-bar .btn-sm{margin-left:0}
 .outlet-chart{height:300px}
-.honor-table{width:100%;border-collapse:collapse;font-size:12.5px}
-.honor-table th{background:var(--head3);color:var(--primary);font-weight:600;text-align:center;padding:8px 10px;border-bottom:1px solid var(--border)}
-.honor-table td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:center;font-variant-numeric:tabular-nums}
+.honor-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.honor-col{min-width:0}
+.honor-col-title{font-size:13px;font-weight:600;color:var(--primary);display:flex;align-items:center;gap:7px;margin:0 0 8px}
+.honor-col-title::before{content:"";width:3px;height:14px;border-radius:2px;background:linear-gradient(180deg,var(--gold),var(--gold-deep))}
+.honor-table{width:100%;border-collapse:collapse;font-size:12px}
+.honor-table th{background:var(--head3);color:var(--primary);font-weight:600;text-align:center;padding:7px 6px;border-bottom:1px solid var(--border)}
+.honor-table td{padding:7px 6px;border-bottom:1px solid var(--border);text-align:center;font-variant-numeric:tabular-nums}
 .honor-table tr:last-child td{border-bottom:0}
-.honor-table td.honor-rank{width:64px}
-.honor-table td.honor-branch,.honor-table td.honor-project{width:78px}
-.honor-table td.honor-name{text-align:left;white-space:normal;min-width:280px}
+.honor-table td.honor-rank{width:42px}
+.honor-table td.honor-branch,.honor-table td.honor-project{width:60px}
+.honor-table td.honor-name{text-align:left;white-space:normal;min-width:150px}
 .honor-table td.honor-money{text-align:right;white-space:nowrap}
 .honor-table tr.top3{background:linear-gradient(90deg,#fff8e8,#fffdf6)}
 .honor-table .rank-num{font-size:12px;color:var(--muted);font-weight:600}
@@ -178,4 +182,5 @@ footer{text-align:center;color:var(--gold-soft);font-size:11px;padding:18px;text
   .lantern{display:none}.topbar{padding:14px 24px}
   .kpi-group .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
   .pie-grid-3,.pie-grid-2{grid-template-columns:1fr}
+  .honor-grid{grid-template-columns:1fr}
 }
