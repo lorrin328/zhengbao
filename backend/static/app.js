@@ -441,6 +441,7 @@ function renderPie(elId, items, total, labelMode) {
     name: x.name, value: +(x.value / div).toFixed(2), share: x.share, raw: x.value,
   }));
   const hasData = data.length > 0 && total > 0;
+  const isProduct = labelMode === 'product';
   const chart = echarts.getInstanceByDom(el) || echarts.init(el);
   chart.setOption({
     color: PIE_COLORS,
@@ -453,16 +454,19 @@ function renderPie(elId, items, total, labelMode) {
       textStyle: {color: '#8a6a6a', fontSize: 13, fontWeight: 'normal'},
     },
     series: [{
-      type: 'pie', radius: ['38%', '68%'], center: ['50%', '52%'],
+      type: 'pie',
+      radius: isProduct ? ['30%', '56%'] : ['38%', '68%'],
+      center: isProduct ? ['38%', '52%'] : ['50%', '52%'],
       avoidLabelOverlap: true,
       itemStyle: {borderColor: '#fff', borderWidth: 1.5},
       label: {
-        show: true, fontSize: 11, color: '#3a1f1f',
-        formatter: p => labelMode === 'product'
-          ? (p.percent >= 5 ? p.percent.toFixed(1) + '%' : '')
+        show: true, fontSize: isProduct ? 10.5 : 11, color: '#3a1f1f',
+        formatter: p => isProduct
+          ? `${p.name} ${p.percent.toFixed(1)}%`
           : (p.percent >= 2 ? `${p.name} ${p.percent.toFixed(1)}%` : ''),
       },
-      labelLine: {show: true, length: 7, length2: 9},
+      labelLayout: isProduct ? {hideOverlap: true} : undefined,
+      labelLine: {show: true, length: isProduct ? 6 : 7, length2: isProduct ? 8 : 9},
       data,
     }],
   }, true);
