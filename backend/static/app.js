@@ -378,11 +378,14 @@ const PIE_COLORS = ['#b91c1c','#e8c36a','#c0392b','#d9aa4e','#e88a8a','#f2d089',
 
 function fillProductMonthSelects(months) {
   const opts = months.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+  const now = new Date();
+  const curMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const cur = months.includes(curMonth) ? curMonth : (months[months.length - 1] || '');
   ['productMonthFrom', 'productMonthTo'].forEach(id => {
     const el = $(id);
     if (!el) return;
     el.innerHTML = opts;
-    el.value = id === 'productMonthFrom' ? (months[0] || '') : (months[months.length - 1] || '');
+    el.value = cur;
   });
 }
 
@@ -485,6 +488,7 @@ function medalSvg(rank) {
 }
 
 function renderTopProducts(d) {
+  renderPie('pieProductShare', (d && d.items) || [], (d && d.total) || 0, 'product');
   const items = (d && d.top5) || [];
   if (!items.length) {
     $('top5Table').innerHTML = '<div class="top5-empty">所选年月暂无正数规模保费数据</div>';
