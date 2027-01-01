@@ -5,7 +5,7 @@ from typing import Dict, Optional
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
-from ..config import TARGET_STAGES, TARGET_STAGE_BY_TYPE, WAN_TO_FEN
+from ..config import TARGET_STAGES, TARGET_STAGE_BY_TYPE, TENURE_LABELS, WAN_TO_FEN
 from ..db.connection import db_session
 from ..etl.excel_pipeline import import_business, import_expense, import_hr
 from ..etl.template import TEMPLATE_NAME, TEMPLATE_PATH, build_expense_template
@@ -29,6 +29,7 @@ def _filters(**kwargs) -> Dict:
 def meta():
     m = queries.get_meta()
     m["targetStages"] = TARGET_STAGES
+    m["tenureLabels"] = TENURE_LABELS
     return m
 
 

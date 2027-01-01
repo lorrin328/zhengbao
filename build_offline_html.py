@@ -6,7 +6,7 @@ from backend.api import routes
 from backend.config import STATIC_DIR
 
 ROOT = "/storage/Users/currentUser/Documents/coding/gongzuotai"
-OUT = os.path.join(ROOT, "证保经营分析工作台-v1.22-离线版.html")
+OUT = os.path.join(ROOT, "证保经营分析工作台-v1.23-离线版.html")
 
 meta = routes.meta()
 as_of = meta["asOf"]  # 数据基准日；today 仍为系统真实日期，驱动当前年月自动滚动
@@ -34,7 +34,7 @@ with routes.db_session() as conn:
               "product_name","qijiao_fen","zhesuan_fen","nianhua_guibao_fen","policies"]
     raw_rows = [[r[k] for k in fields] for r in conn.execute(
         "SELECT " + ",".join(fields) + " FROM raw_business").fetchall()]
-    hr_fields = ["stat_month","branch","staff_id","staff_name","month_start_hc","month_end_hc"]
+    hr_fields = ["stat_month","branch","staff_id","staff_name","month_start_hc","month_end_hc","tenure_bucket"]
     hr_rows = [[r[k] for k in hr_fields] for r in conn.execute(
         "SELECT " + ",".join(hr_fields) + " FROM raw_hr "
         "ORDER BY stat_month, id").fetchall()]
@@ -178,7 +178,7 @@ function offlineHrTrend(q) {
   return _offlineWrap('人员开单率与人均产能趋势', '% / 元', {months, branches,
     dateFrom: q.get('date_from') || '', dateTo: q.get('date_to') || ''});
 }
-function _offlineStaffTop(rows, idx, names, start, end, limit) {
+function _offlineStaffTop(rows, idx, names, tenures, start, end, limit) {
   const agg = {};
   for (const r of rows) {
     const sid = r[idx.staff_id], ds = String(r[idx.business_date]);
@@ -190,7 +190,8 @@ function _offlineStaffTop(rows, idx, names, start, end, limit) {
   return {items: top.map(([k, fen], i) => {
       const [branch, project, staff_id] = k.split('\u0001');
       return {rank: i + 1, branch, project, staff_id,
-        staff_name: names.get(staff_id) || '—', qijiao: fen / 100};
+        staff_name: names.get(staff_id) || '—', tenure: tenures.get(staff_id) || '—',
+        qijiao: fen / 100};
     }), total: Object.keys(agg).length};
 }
 function offlineHrHonor(q) {
@@ -199,10 +200,16 @@ function offlineHrHonor(q) {
   HF.forEach((f, i) => hi[f] = i);
   const asOf = q.get('as_of') || S.meta.today, ym = asOf.slice(0, 7), yr = asOf.slice(0, 4);
   const rows = _offlineRows(q);
-  const names = new Map();
-  for (const r of S.hrRows) if (r[hi.staff_id] && r[hi.staff_name]) names.set(r[hi.staff_id], r[hi.staff_name]);
-  const m = _offlineStaffTop(rows, idx, names, ym + '-01', asOf, 10);
-  const y = _offlineStaffTop(rows, idx, names, yr + '-01-01', asOf, 10);
+  const names = new Map(), tenures = new Map(), labels = S.meta.tenureLabels || {};
+  for (const r of S.hrRows) {
+    if (r[hi.staff_id] && r[hi.staff_name]) names.set(r[hi.staff_id], r[hi.staff_name]);
+    if (r[hi.staff_id] && r[hi.tenure_bucket]) {
+      const b = r[hi.tenure_bucket];
+      tenures.set(r[hi.staff_id], labels[b] || b);
+    }
+  }
+  const m = _offlineStaffTop(rows, idx, names, tenures, ym + '-01', asOf, 10);
+  const y = _offlineStaffTop(rows, idx, names, tenures, yr + '-01-01', asOf, 10);
   return _offlineWrap('人员荣誉榜', '元', {month: ym, year: yr, asOf, limit: 10,
     monthItems: m.items, yearItems: y.items, monthStaff: m.total, yearStaff: y.total,
     items: m.items, totalStaff: m.total});
@@ -412,7 +419,7 @@ appjs = appjs.replace(old_init, "/* init 由离线引导脚本调用 */")
 data_json = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 bootstrap = "<script>window.__OFFLINE__=" + data_json + ";\n(async function init(){\n  bind();\n  await loadMeta();\n  await loadBoard();\n  await loadProductSections();\n  await loadHrSections();\n  await loadOutletSections();\n  await loadExpense();\n})();\n</script>"
 
-html = html.replace('<script src="/static/app.js?v=21"></script>',
+html = html.replace('<script src="/static/app.js?v=22"></script>',
                     "<script>\n" + appjs + "\n</script>\n" + bootstrap)
 assert '<script src="/static/app.js' not in html, "app.js 替换失败"
 html = html.replace('<script src="/static/festive.js?v=1"></script>',

@@ -6,7 +6,7 @@ from typing import Dict, List, Optional, Tuple
 
 from ..config import (
     BRANCHES, OPENING_STAGES, OPENING_SUMMARY_WINDOWS, PROJECT_BRANCH, PROJECTS,
-    SUMMARY_GROUPS, SUPERVISION_RULES,
+    SUMMARY_GROUPS, SUPERVISION_RULES, TENURE_LABELS,
 )
 from ..db.connection import db_session
 from .formulas import fen_to_yuan, pp_diff, rate, safe_divide, yoy
@@ -726,7 +726,22 @@ def _staff_names() -> Dict[str, str]:
     return names
 
 
-def _staff_honor_top(rows: List[Dict], names: Dict[str, str],
+def _staff_tenures() -> Dict[str, str]:
+    """从人力报表取每个工号最新的月末司龄区间，转成中文展示文案。"""
+    with db_session() as conn:
+        rows = conn.execute(
+            "SELECT staff_id, tenure_bucket FROM raw_hr "
+            "WHERE staff_id IS NOT NULL AND tenure_bucket IS NOT NULL AND tenure_bucket <> '' "
+            "ORDER BY stat_month, id"
+        ).fetchall()
+    tenures = {}
+    for r in rows:
+        bucket = r["tenure_bucket"]
+        tenures[r["staff_id"]] = TENURE_LABELS.get(bucket, bucket)
+    return tenures
+
+
+def _staff_honor_top(rows: List[Dict], names: Dict[str, str], tenures: Dict[str, str],
                      win: Tuple[str, str], limit: int) -> Tuple[List[Dict], int]:
     """在指定窗口内按（机构×项目×出单工号）汇总期交保费，降序取前 N 名。"""
     agg = defaultdict(int)
@@ -737,6 +752,7 @@ def _staff_honor_top(rows: List[Dict], names: Dict[str, str],
     top = sorted(agg.items(), key=lambda x: (-x[1], x[0]))[:limit]
     items = [{"rank": i + 1, "branch": b, "project": p,
               "staff_id": sid, "staff_name": names.get(sid, "") or "—",
+              "tenure": tenures.get(sid, "—"),
               "qijiao": fen_to_yuan(fen)}
              for i, ((b, p, sid), fen) in enumerate(top)]
     return items, len(agg)
@@ -748,9 +764,10 @@ def hr_honor(filters: Dict, as_of: str, limit: int = 10) -> Dict:
     wins = _windows(d)
     rows = fetch_business(filters)
     names = _staff_names()
+    tenures = _staff_tenures()
     lim = max(1, int(limit))
-    month_items, month_total = _staff_honor_top(rows, names, wins["month"], lim)
-    year_items, year_total = _staff_honor_top(rows, names, wins["year"], lim)
+    month_items, month_total = _staff_honor_top(rows, names, tenures, wins["month"], lim)
+    year_items, year_total = _staff_honor_top(rows, names, tenures, wins["year"], lim)
     return _wrap("人员荣誉榜", "元",
                  {"month": wins["month"][0][:7], "year": str(d.year), "asOf": as_of,
                   "limit": lim, "monthItems": month_items, "yearItems": year_items,

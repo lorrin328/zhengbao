@@ -160,7 +160,8 @@ footer{text-align:center;color:var(--gold-soft);font-size:11px;padding:18px;text
 .honor-table tr:last-child td{border-bottom:0}
 .honor-table td.honor-rank{width:42px}
 .honor-table td.honor-branch,.honor-table td.honor-project{width:60px}
-.honor-table td.honor-name{text-align:left;white-space:normal;min-width:150px}
+.honor-table td.honor-name{text-align:left;white-space:normal;min-width:120px}
+.honor-table td.honor-tenure{width:70px;white-space:nowrap;color:var(--muted)}
 .honor-table td.honor-money{text-align:right;white-space:nowrap}
 .honor-table tr.top3{background:linear-gradient(90deg,#fff8e8,#fffdf6)}
 .honor-table .rank-num{font-size:12px;color:var(--muted);font-weight:600}

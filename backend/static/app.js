@@ -482,9 +482,10 @@ function staffHonorTableHtml(items) {
     `<td class="honor-branch">${esc(it.branch)}</td>` +
     `<td class="honor-project">${esc(it.project)}</td>` +
     `<td class="honor-name">${esc(it.staff_name)} <span class="muted">${esc(it.staff_id)}</span></td>` +
+    `<td class="honor-tenure">${esc(it.tenure || '—')}</td>` +
     cell(fmtMoney(it.qijiao), 'honor-money') + '</tr>'
   ).join('');
-  return '<table class="honor-table"><thead><tr><th>名次</th><th>所属机构</th><th>所属项目</th><th>人员（工号）</th><th>期交保费</th></tr></thead><tbody>' +
+  return '<table class="honor-table"><thead><tr><th>名次</th><th>所属机构</th><th>所属项目</th><th>人员（工号）</th><th>司龄</th><th>期交保费</th></tr></thead><tbody>' +
     rows + '</tbody></table>';
 }
 
