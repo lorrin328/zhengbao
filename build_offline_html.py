@@ -6,7 +6,7 @@ from backend.api import routes
 from backend.config import STATIC_DIR
 
 ROOT = "/storage/Users/currentUser/Documents/coding/gongzuotai"
-OUT = os.path.join(ROOT, "证保经营分析工作台-v1.21-离线版.html")
+OUT = os.path.join(ROOT, "证保经营分析工作台-v1.22-离线版.html")
 
 meta = routes.meta()
 as_of = meta["asOf"]  # 数据基准日；today 仍为系统真实日期，驱动当前年月自动滚动
