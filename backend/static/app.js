@@ -760,15 +760,24 @@ function renderTopProducts(d) {
 }
 
 /* ============ 费用分析（独立视图） ============ */
+function fmtCnDate(iso) {
+  if (!iso) return '';
+  const m = String(iso).match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  return m ? `${Number(m[1])}年${Number(m[2])}月${Number(m[3])}日` : String(iso);
+}
 function renderExpenseHero(s) {
   const unit = state.unit === 'wan' ? '万元' : '元';
+  const asOfTip = s.asOf ? `（截至${esc(fmtCnDate(s.asOf))}）` : '';
+  const monthCn = s.month
+    ? `${Number(String(s.month).slice(0, 4))}年${Number(String(s.month).slice(5, 7))}月`
+    : '';
   const cards = [
-    {title: `当月总公司费用${s.month ? `（${esc(s.month)}）` : ''}`,
+    {title: `当月总公司费用${asOfTip}`,
      total: s.curHqTotal, sal: s.curHqSalary, svc: s.curHqService,
-     sub: `薪酬激励 ${fmtMoney(s.curHqSalary)} + 客服培训 ${fmtMoney(s.curHqService)} ${unit}`},
-    {title: `当年总公司累计费用${s.year ? `（${esc(s.year)}年）` : ''}`,
+     sub: `${monthCn ? `${monthCn} · ` : ''}薪酬激励 ${fmtMoney(s.curHqSalary)} + 客服培训 ${fmtMoney(s.curHqService)} ${unit}`},
+    {title: `当年总公司累计费用${asOfTip}`,
      total: s.yearHqTotal, sal: s.yearHqSalary, svc: s.yearHqService,
-     sub: `按自然月结余费用之和${s.asOf ? ` · 截至 ${esc(s.asOf)}` : ''} · 薪酬激励 ${fmtMoney(s.yearHqSalary)} + 客服培训 ${fmtMoney(s.yearHqService)} ${unit}`},
+     sub: `按自然月结余费用之和 · 薪酬激励 ${fmtMoney(s.yearHqSalary)} + 客服培训 ${fmtMoney(s.yearHqService)} ${unit}`},
   ];
   $('expenseHero').innerHTML = cards.map(c =>
     `<div class="expense-hero"><div class="expense-hero-title">${c.title}</div>` +
