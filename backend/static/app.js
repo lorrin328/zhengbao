@@ -856,30 +856,39 @@ const ORG_PROJECTS = {
   '北京': ['合计', '北京中信', '北京银河'],
 };
 
+const FALLBACK_TARGET_STAGES = [
+  {type: 'shoubao_week', label: '首爆周目标', period_key: '2027-01-01~2027-01-10', start: '2027-01-01', end: '2027-01-10'},
+  {type: 'shouzhan', label: '首战目标', period_key: '2027-01-01~2027-01-31', start: '2027-01-01', end: '2027-01-31'},
+  {type: 'juedzhan', label: '决战目标', period_key: '2027-02-01~2027-03-31', start: '2027-02-01', end: '2027-03-31'},
+  {type: 'q1_2027', label: '2027年一季度目标', period_key: '2027-01-01~2027-03-31', start: '2027-01-01', end: '2027-03-31'},
+];
+function targetStages() { return state.meta?.targetStages || FALLBACK_TARGET_STAGES; }
+function targetStage(type) { return targetStages().find(s => s.type === type); }
 function defaultPeriodKey() {
-  const pt = $('tPeriodType').value;
-  const d = state.meta?.today || new Date().toISOString().slice(0, 10);
-  if (pt === 'month') return d.slice(0, 7);
-  if (pt === 'quarter') return d.slice(0, 4) + '-' + (Math.floor((Number(d.slice(5, 7)) - 1) / 3) + 1);
-  return d.slice(0, 4);
+  const s = targetStage($('tPeriodType').value);
+  return s ? s.period_key : '';
 }
 function currentTargetSelection() {
   return {pt: $('tPeriodType').value, pk: $('tPeriodKey').value.trim(), metric: $('tMetric').value};
 }
 function renderTargetForm() {
-  if (!$('tPeriodKey').value) $('tPeriodKey').value = defaultPeriodKey();
-  const {pt, pk, metric} = currentTargetSelection();
+  const pt = $('tPeriodType').value;
+  const st = targetStage(pt);
+  $('tPeriodKey').value = st ? st.period_key : '';
+  $('tCurMonth').textContent = state.meta?.periodLabels?.month || '';
+  const {pk, metric} = currentTargetSelection();
   const existing = new Map((state.targets || [])
     .filter(r => r.period_type === pt && r.period_key === pk && r.metric === metric)
     .map(r => [`${r.branch}|${r.project_name}`, r.target_fen / 1e6]));
+  const win = st ? `${st.start} 至 ${st.end}` : '';
   const head = [[th('机构'), th('项目'), th('目标（万元）'), th('口径说明')]];
   const rows = [];
   for (const [b, projects] of Object.entries(ORG_PROJECTS)) {
     projects.forEach((p, idx) => {
       const val = existing.has(`${b}|${p}`) ? existing.get(`${b}|${p}`) : '';
       const desc = p === '合计'
-        ? '机构合计目标（已配置项目目标时可留空，自动汇总）'
-        : '项目维度目标';
+        ? `机构合计目标（窗口 ${win}；已配置项目目标时可留空，自动汇总）`
+        : `项目维度目标（${st ? st.label : ''} · ${win}）`;
       rows.push(`<tr class="${p === '合计' ? 'subtotal' : ''}">` +
         (idx === 0 ? `<td rowspan="${projects.length}">${esc(b)}</td>` : '') +
         `<td>${esc(p)}</td>` +
@@ -890,14 +899,18 @@ function renderTargetForm() {
   $('targetFormTable').innerHTML = buildTable(head, rows);
 }
 function renderTargetList() {
-  const rows = (state.targets || []).map(r =>
-    `<tr><td>${esc(r.period_type)}</td><td>${esc(r.period_key)}</td><td>${esc(r.branch)}</td>` +
-    `<td>${esc(r.project_name)}</td><td>${esc(r.metric)}</td>` +
-    cell((r.target_fen / 1e6).toFixed(2)) + `<td>${esc(r.updated_at)}</td></tr>`
-  ).join('');
+  const legacyLabels = {month: '当前年月', quarter: '当前年季', year: '当年'};
+  const rows = (state.targets || []).map(r => {
+    const st = targetStage(r.period_type);
+    const ptLabel = st ? st.label : (legacyLabels[r.period_type] || r.period_type);
+    const pkLabel = st ? st.period_key : r.period_key;
+    return `<tr><td>${esc(ptLabel)}</td><td>${esc(pkLabel)}</td><td>${esc(r.branch)}</td>` +
+      `<td>${esc(r.project_name)}</td><td>${esc(r.metric)}</td>` +
+      cell((r.target_fen / 1e6).toFixed(2)) + `<td>${esc(r.updated_at)}</td></tr>`;
+  }).join('');
   $('targetListTable').innerHTML = buildTable(
-    [[th('期间类型'), th('期间'), th('机构'), th('项目'), th('口径'), th('目标（万元）'), th('更新时间')]],
-    rows || '<tr><td colspan="7" class="empty">尚未配置常规业务达成目标（27年开局目标已预置）</td></tr>');
+    [[th('目标档位'), th('对应窗口'), th('机构'), th('项目'), th('口径'), th('目标（万元）'), th('更新时间')]],
+    rows || '<tr><td colspan="7" class="empty">尚未配置目标（27年开局督导目标已预置）</td></tr>');
 }
 
 /* ============ 网点数配置 ============ */

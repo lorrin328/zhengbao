@@ -5,7 +5,7 @@ from typing import Dict, Optional
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
-from ..config import WAN_TO_FEN
+from ..config import TARGET_STAGES, TARGET_STAGE_BY_TYPE, WAN_TO_FEN
 from ..db.connection import db_session
 from ..etl.excel_pipeline import import_business, import_expense, import_hr
 from ..etl.template import TEMPLATE_NAME, TEMPLATE_PATH, build_expense_template
@@ -27,7 +27,9 @@ def _filters(**kwargs) -> Dict:
 
 @router.get("/meta")
 def meta():
-    return queries.get_meta()
+    m = queries.get_meta()
+    m["targetStages"] = TARGET_STAGES
+    return m
 
 
 @router.get("/board")
@@ -173,7 +175,10 @@ def put_targets(payload: Dict):
             pt = r.get("period_type")
             pk = r.get("period_key")
             br = r.get("branch")
-            if pt not in ("month", "quarter", "year") or not pk or not br:
+            # 四档开局目标由档位固定时间窗口，忽略前端传入的 period_key，避免错配
+            if pt in TARGET_STAGE_BY_TYPE:
+                pk = TARGET_STAGE_BY_TYPE[pt]["period_key"]
+            elif pt not in ("month", "quarter", "year") or not pk or not br:
                 raise HTTPException(400, "period_type/period_key/branch 必填")
             wan = r.get("target_wan")
             fen = r.get("target_fen")

@@ -63,6 +63,19 @@ OPENING_SUMMARY_WINDOWS = {
     "2027年决战阶段": ("2027-02-01", "2027-03-31"),
 }
 
+# 配置页四档开局目标（2027年1月为当前年月），period_key 由档位固定，避免录入错窗口
+TARGET_STAGES = [
+    {"type": "shoubao_week", "label": "首爆周目标",
+     "period_key": "2027-01-01~2027-01-10", "start": "2027-01-01", "end": "2027-01-10"},
+    {"type": "shouzhan", "label": "首战目标",
+     "period_key": "2027-01-01~2027-01-31", "start": "2027-01-01", "end": "2027-01-31"},
+    {"type": "juedzhan", "label": "决战目标",
+     "period_key": "2027-02-01~2027-03-31", "start": "2027-02-01", "end": "2027-03-31"},
+    {"type": "q1_2027", "label": "2027年一季度目标",
+     "period_key": "2027-01-01~2027-03-31", "start": "2027-01-01", "end": "2027-03-31"},
+]
+TARGET_STAGE_BY_TYPE = {s["type"]: s for s in TARGET_STAGES}
+
 # 督导目标（附件一，单位：万元）: {阶段: {子阶段: {机构: 万元}}}
 OPENING_TARGETS_WAN = {
     "预收阶段": {

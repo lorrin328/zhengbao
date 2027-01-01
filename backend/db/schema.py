@@ -82,8 +82,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_hr_unique ON raw_hr(stat_month, staff_id, 
 
 CREATE TABLE IF NOT EXISTS target_config (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    period_type TEXT NOT NULL,   -- month / quarter / year
-    period_key TEXT NOT NULL,    -- 2026-12 / 2026-4 / 2026
+    period_type TEXT NOT NULL,   -- month / quarter / year / shoubao_week / shouzhan / juedzhan / q1_2027
+    period_key TEXT NOT NULL,    -- 2026-12 / 2026-4 / 2026 / 2027-01-01~2027-01-10 等档位窗口
     branch TEXT NOT NULL,
     project_name TEXT NOT NULL DEFAULT '合计',
     metric TEXT NOT NULL DEFAULT 'qijiao',  -- qijiao / guibao

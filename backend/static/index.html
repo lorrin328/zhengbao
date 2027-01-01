@@ -337,10 +337,15 @@
 <div id="viewTargets" class="hidden">
   <section class="module">
     <div class="module-head"><h2>业务达成目标配置</h2></div>
-    <p class="muted">按「机构 × 项目」配置板块三目标（万元），「当前年月 / 当前年季 / 当年」随系统当前真实日期自动滚动。配置项目目标后机构合计自动汇总；也可直接填「合计」行覆盖。留空则达成率显示“—”，不默认 0%。</p>
+    <p class="muted">按「机构 × 项目」配置 2027 开局四档目标（万元），<strong id="tCurMonth">—</strong> 随系统当前真实日期自动滚动。每档对应固定起止窗口，配置项目目标后机构合计自动汇总；也可直接填「合计」行覆盖。留空则达成率显示“—”，不默认 0%。</p>
     <div class="form-row">
-      <label>期间类型 <select id="tPeriodType"><option value="month">当前年月</option><option value="quarter">当前年季</option><option value="year">当年</option></select></label>
-      <label>期间 <input type="text" id="tPeriodKey" placeholder="如 2026-12 / 2026-4 / 2026"></label>
+      <label>目标档位 <select id="tPeriodType">
+        <option value="shoubao_week">首爆周目标</option>
+        <option value="shouzhan">首战目标</option>
+        <option value="juedzhan">决战目标</option>
+        <option value="q1_2027">2027年一季度目标</option>
+      </select></label>
+      <label>对应窗口 <input type="text" id="tPeriodKey" readonly placeholder="随档位自动带出"></label>
       <label>口径 <select id="tMetric"><option value="qijiao">期交保费</option><option value="guibao">年化规保</option></select></label>
     </div>
     <div class="table-scroll" id="targetFormTable"></div>
@@ -364,7 +369,7 @@
 
 <footer>证保工作台 · FastAPI + SQLite + ECharts · 内网免鉴权部署</footer>
 
-<script src="/static/app.js?v=20"></script>
+<script src="/static/app.js?v=21"></script>
 <script src="/static/festive.js?v=1"></script>
 </body>
 </html>
