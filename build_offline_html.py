@@ -6,7 +6,7 @@ from backend.api import routes
 from backend.config import STATIC_DIR
 
 ROOT = "/storage/Users/currentUser/Documents/coding/gongzuotai"
-OUT = os.path.join(ROOT, "证保经营分析工作台-v1.27-离线版.html")
+OUT = os.path.join(ROOT, "证保经营分析工作台-v1.28-离线版.html")
 
 meta = routes.meta()
 as_of = meta["asOf"]  # 数据基准日；today 仍为系统真实日期，驱动当前年月自动滚动
@@ -71,8 +71,11 @@ old_api = """async function api(url, opts) {
   return j;
 }"""
 assert old_api in appjs, "api() 实现未匹配"
-offline_api = r"""async function api(url) {
+offline_api = r"""async function api(url, opts) {
   const [path, query] = String(url).split('?');
+  if (opts && opts.method && opts.method !== 'GET') {
+    throw new Error('离线版为只读预览，不支持保存；请启动服务版后录入并保存');
+  }
   const q = new URLSearchParams(query || '');
   const S = window.__OFFLINE__;
   if (path === '/api/meta') return S.meta;
@@ -425,6 +428,14 @@ appjs = appjs.replace(old_init, "/* init 由离线引导脚本调用 */")
 data_json = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 bootstrap = "<script>window.__OFFLINE__=" + data_json + ";\n(async function init(){\n  bind();\n  await loadMeta();\n  await loadBoard();\n  await loadProductSections();\n  await loadHrSections();\n  await loadOutletSections();\n  await loadExpense();\n})();\n</script>"
 
+html = html.replace('<button class="btn btn-primary" id="btnSaveTargets">保存目标</button>',
+                    '<button class="btn btn-primary" id="btnSaveTargets" disabled>保存目标（离线只读）</button>')
+html = html.replace('<span id="targetResult" class="muted"></span>',
+                    '<span id="targetResult" class="muted">离线预览只读，目标保存请启动服务版</span>')
+html = html.replace('<button class="btn btn-primary" id="btnSaveOutletConfig">保存网点数</button>',
+                    '<button class="btn btn-primary" id="btnSaveOutletConfig" disabled>保存网点数（离线只读）</button>')
+html = html.replace('<span id="outletConfigResult" class="muted"></span>',
+                    '<span id="outletConfigResult" class="muted">离线预览只读，网点数配置请启动服务版</span>')
 html = html.replace('<script src="/static/app.js?v=26"></script>',
                     "<script>\n" + appjs + "\n</script>\n" + bootstrap)
 assert '<script src="/static/app.js' not in html, "app.js 替换失败"
