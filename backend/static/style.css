@@ -110,13 +110,15 @@ td.na{color:#b8a3a3}
 .form-row label{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
 .result-box{margin-top:8px;font-size:12px;color:var(--primary-2);min-height:18px}
 .target-input,.outlet-input{width:100px;border:1px solid var(--border-strong);border-radius:4px;padding:3px 6px;text-align:right;font-size:12px}
-.expense-hero-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0}
-.expense-hero{background:linear-gradient(135deg,#fff9f9,#fdf0f0);border:1px solid var(--border-strong);border-radius:10px;padding:18px 22px;box-shadow:0 2px 10px rgba(158,27,27,.06)}
+.expense-hero-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0;align-items:start}
+.expense-hero{background:linear-gradient(135deg,#fff9f9,#fdf0f0);border:1px solid var(--border-strong);border-radius:10px;padding:18px 22px;box-shadow:0 2px 10px rgba(158,27,27,.06);min-width:0}
 .expense-hero-title{font-size:14px;font-weight:600;color:var(--primary);display:flex;align-items:center;gap:8px}
 .expense-hero-title::before{content:"";width:4px;height:18px;border-radius:2px;background:linear-gradient(180deg,var(--gold),var(--gold-deep))}
 .expense-hero-val{font-size:32px;font-weight:700;color:var(--red-deep);margin-top:8px;font-variant-numeric:tabular-nums;line-height:1.2;white-space:nowrap}
 .expense-hero-unit{font-size:14px;font-weight:500;color:var(--muted);margin-left:6px}
 .expense-hero-sub{font-size:12px;color:var(--muted);margin-top:6px}
+.expense-hero-chart{height:140px;margin-top:10px;padding-top:6px;border-top:1px dashed var(--border-strong)}
+.expense-hero-empty{height:100%;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted)}
 @media(max-width:760px){.expense-hero-grid{grid-template-columns:1fr}.expense-hero-val{font-size:26px}}
 .expense-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .expense-tools select,.expense-tools .exp-input{border:1px solid var(--border-strong);border-radius:5px;padding:5px 8px;font-size:12px;background:#fff;color:var(--text)}

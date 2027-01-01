@@ -1113,6 +1113,7 @@ def expense_analysis(as_of: Optional[str] = None) -> Dict:
             by_row_month[(hit, str(r["business_date"])[:7])] += fen
 
     out = []
+    month_fen = defaultdict(lambda: [0, 0])  # 年月 -> [薪酬激励分, 客服培训分]
     cur_sal = cur_svc = yr_sal = yr_svc = 0
     for i, r in enumerate(rows):
         item = {k: v for k, v in r.items() if not k.endswith("_fen")}
@@ -1123,6 +1124,8 @@ def expense_analysis(as_of: Optional[str] = None) -> Dict:
             if ri != i:
                 continue
             a, b = int(round(fen * sal_rate)), int(round(fen * svc_rate))
+            month_fen[mo][0] += a
+            month_fen[mo][1] += b
             y_sal += a
             y_svc += b
             if mo == cur_month:
@@ -1138,6 +1141,18 @@ def expense_analysis(as_of: Optional[str] = None) -> Dict:
         yr_svc += y_svc
         out.append(item)
 
+    # 当年各月费用趋势（1 月至截至月），累计值与当年合计严格一致
+    monthly = []
+    cum = 0.0
+    for m in range(1, int(cur_month[5:7]) + 1):
+        ym = f"{d.year:04d}-{m:02d}"
+        sal, svc = month_fen.get(ym, (0, 0))
+        fee = round(fen_to_yuan(sal + svc), 2)
+        cum = round(cum + fee, 2)
+        monthly.append({"month": f"{m}月", "period": ym, "fee": fee,
+                        "salary": fen_to_yuan(sal), "service": fen_to_yuan(svc),
+                        "cumFee": cum})
+
     pay_modes = sorted({r["pay_mode"] for r in out if r["pay_mode"]},
                        key=lambda x: (len(x), x))
     summary = {
@@ -1148,6 +1163,7 @@ def expense_analysis(as_of: Optional[str] = None) -> Dict:
         "yearHqTotal": fen_to_yuan(yr_sal + yr_svc),
         "matchedGuibao": fen_to_yuan(matched_fen),
         "unmatchedGuibao": fen_to_yuan(unmatched_fen),
+        "monthly": monthly,
     }
     notes = list(EXPENSE_NOTES) + [
         "当月/年总公司结余费用已按业务年化规保 × 台账「结余费用率」动态计算；"

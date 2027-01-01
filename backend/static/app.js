@@ -765,7 +765,47 @@ function fmtCnDate(iso) {
   const m = String(iso).match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   return m ? `${Number(m[1])}年${Number(m[2])}月${Number(m[3])}日` : String(iso);
 }
+function renderExpenseMonthTrend(monthly) {
+  const el = $('expenseMonthChart');
+  if (!el) return;
+  const rows = monthly || [];
+  if (!rows.length) {
+    el.innerHTML = '<div class="expense-hero-empty">当年暂无费用数据</div>';
+    return;
+  }
+  const unit = state.unit === 'wan' ? '万元' : '元';
+  const div = state.unit === 'wan' ? 10000 : 1;
+  const chart = echarts.getInstanceByDom(el) || echarts.init(el);
+  chart.setOption({
+    animationDuration: 300,
+    tooltip: {trigger: 'axis', axisPointer: {type: 'shadow'},
+      valueFormatter: v => Number(v).toLocaleString('zh-CN', {maximumFractionDigits: 2}) + ' ' + unit},
+    legend: {data: ['当月费用', '累计费用'], right: 0, top: 0, itemWidth: 10, itemHeight: 8,
+      textStyle: {fontSize: 11}},
+    grid: {left: 58, right: 12, top: 28, bottom: 22},
+    xAxis: {type: 'category', data: rows.map(r => r.month), axisLabel: {fontSize: 11},
+      axisTick: {show: false}},
+    yAxis: {type: 'value', name: unit, nameTextStyle: {fontSize: 10},
+      axisLabel: {fontSize: 10, formatter: v => v >= 10000 ? (v / 10000).toFixed(0) + '万' : v},
+      splitLine: {lineStyle: {color: '#f3e2e2'}}},
+    series: [
+      {name: '当月费用', type: 'bar', barMaxWidth: 26,
+       data: rows.map(r => +(r.fee / div).toFixed(2)),
+       itemStyle: {color: '#b91c1c', borderRadius: [3, 3, 0, 0]}},
+      {name: '累计费用', type: 'line', smooth: true, symbolSize: 6,
+       data: rows.map(r => +(r.cumFee / div).toFixed(2)),
+       lineStyle: {color: '#c8922f', width: 2}, itemStyle: {color: '#c8922f'}},
+    ],
+  }, true);
+  if (typeof ResizeObserver !== 'undefined' && !el.__ro) {
+    el.__ro = new ResizeObserver(() => chart.resize());
+    el.__ro.observe(el);
+  }
+  chart.resize();
+}
 function renderExpenseHero(s) {
+  const oldChart = $('expenseMonthChart');
+  if (oldChart && oldChart.__ro) oldChart.__ro.disconnect();
   const unit = state.unit === 'wan' ? '万元' : '元';
   const asOfTip = s.asOf ? `（截至${esc(fmtCnDate(s.asOf))}）` : '';
   const monthCn = s.month
@@ -777,13 +817,21 @@ function renderExpenseHero(s) {
      sub: `${monthCn ? `${monthCn} · ` : ''}薪酬激励 ${fmtMoney(s.curHqSalary)} + 客服培训 ${fmtMoney(s.curHqService)} ${unit}`},
     {title: `当年总公司累计费用${asOfTip}`,
      total: s.yearHqTotal, sal: s.yearHqSalary, svc: s.yearHqService,
-     sub: `按自然月结余费用之和 · 薪酬激励 ${fmtMoney(s.yearHqSalary)} + 客服培训 ${fmtMoney(s.yearHqService)} ${unit}`},
+     sub: `按自然月结余费用之和 · 薪酬激励 ${fmtMoney(s.yearHqSalary)} + 客服培训 ${fmtMoney(s.yearHqService)} ${unit}`,
+     chart: true},
   ];
   $('expenseHero').innerHTML = cards.map(c =>
     `<div class="expense-hero"><div class="expense-hero-title">${c.title}</div>` +
     `<div class="expense-hero-val">${fmtMoney(c.total)}<span class="expense-hero-unit">${unit}</span></div>` +
-    `<div class="expense-hero-sub">${c.sub}</div></div>`
+    `<div class="expense-hero-sub">${c.sub}</div>` +
+    (c.chart ? '<div class="expense-hero-chart" id="expenseMonthChart"></div>' : '') +
+    '</div>'
   ).join('');
+  if (s.monthly) renderExpenseMonthTrend(s.monthly);
+  else {
+    const el = $('expenseMonthChart');
+    if (el) el.innerHTML = '<div class="expense-hero-empty">当年暂无费用数据</div>';
+  }
 }
 
 function renderExpense(d) {
