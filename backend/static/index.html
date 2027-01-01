@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>证保经营分析看板</title>
-<link rel="stylesheet" href="/static/style.css?v=24">
+<link rel="stylesheet" href="/static/style.css?v=25">
 <script src="/static/echarts.min.js"></script>
 </head>
 <body>
@@ -274,8 +274,9 @@
         <button class="btn btn-ghost btn-sm" id="btnExpenseRefresh">刷新</button>
       </div>
     </div>
+    <div class="expense-hero-grid" id="expenseHero"></div>
     <div class="table-scroll" id="expenseTable"></div>
-    <p class="note">数据来自「费用台账」固定表头模版（产品 × 缴费方式），费用率按百分比展示，总公司结余费用金额按万元/元切换；<span id="expenseCount" class="muted"></span></p>
+    <p class="note">数据来自「费用台账」固定表头模版（产品 × 缴费方式），费用率按百分比展示；当月/年总公司结余费用按业务年化规保 × 结余费用率动态计算，金额按万元/元切换；<span id="expenseCount" class="muted"></span></p>
     <details class="subpanel">
       <summary>总公司结余费用口径说明</summary>
       <div class="note-box" id="expenseNotes"></div>
@@ -369,7 +370,7 @@
 
 <footer>证保工作台 · FastAPI + SQLite + ECharts · 内网免鉴权部署</footer>
 
-<script src="/static/app.js?v=22"></script>
+<script src="/static/app.js?v=23"></script>
 <script src="/static/festive.js?v=1"></script>
 </body>
 </html>

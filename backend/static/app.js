@@ -160,7 +160,8 @@ function renderAll() {
 
 async function loadExpense() {
   try {
-    state.expense = await api('/api/expense');
+    const asOf = getVal('fAsOf') || state.meta?.asOf || '';
+    state.expense = await api('/api/expense?as_of=' + encodeURIComponent(asOf));
     renderExpense(state.expense);
   } catch (e) {
     alert('费用数据加载失败：' + e.message);
@@ -759,8 +760,26 @@ function renderTopProducts(d) {
 }
 
 /* ============ 费用分析（独立视图） ============ */
+function renderExpenseHero(s) {
+  const unit = state.unit === 'wan' ? '万元' : '元';
+  const cards = [
+    {title: `当月总公司费用${s.month ? `（${esc(s.month)}）` : ''}`,
+     total: s.curHqTotal, sal: s.curHqSalary, svc: s.curHqService,
+     sub: `薪酬激励 ${fmtMoney(s.curHqSalary)} + 客服培训 ${fmtMoney(s.curHqService)} ${unit}`},
+    {title: `当年总公司累计费用${s.year ? `（${esc(s.year)}年）` : ''}`,
+     total: s.yearHqTotal, sal: s.yearHqSalary, svc: s.yearHqService,
+     sub: `按自然月结余费用之和${s.asOf ? ` · 截至 ${esc(s.asOf)}` : ''} · 薪酬激励 ${fmtMoney(s.yearHqSalary)} + 客服培训 ${fmtMoney(s.yearHqService)} ${unit}`},
+  ];
+  $('expenseHero').innerHTML = cards.map(c =>
+    `<div class="expense-hero"><div class="expense-hero-title">${c.title}</div>` +
+    `<div class="expense-hero-val">${fmtMoney(c.total)}<span class="expense-hero-unit">${unit}</span></div>` +
+    `<div class="expense-hero-sub">${c.sub}</div></div>`
+  ).join('');
+}
+
 function renderExpense(d) {
   const data = (d && d.data) || {};
+  renderExpenseHero(data.summary || {});
   const all = data.rows || [];
   const payModes = data.payModes || [];
   const sel = $('expPayMode');

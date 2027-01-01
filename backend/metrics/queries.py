@@ -1062,28 +1062,101 @@ def product_charts(filters: Dict, as_of: str, months: Optional[List[str]] = None
 
 # ============ 费用分析（独立视图） ============
 
-def expense_analysis() -> Dict:
+def expense_analysis(as_of: Optional[str] = None) -> Dict:
+    """费用分析：按「产品 × 缴费方式」匹配台账结余费用率，用业务年化规保
+    动态计算当月及当年累计总公司结余费用（薪酬激励 + 客服培训）。
+
+    匹配键：优先「缴费年数P保障年限」（趸交按 1 年），回退「缴费年数」；
+    金额与台账一致，以「万元→分」存储（nianhua_guibao_fen × rate 量纲正好对齐）。
+    """
     from ..validators.checks import EXPENSE_NOTES
+    as_of = (as_of or date.today().isoformat())[:10]
+    d = _parse_d(as_of)
+    year_start = date(d.year, 1, 1).isoformat()
+    cur_month = as_of[:7]
     with db_session() as conn:
         rows = [dict(r) for r in conn.execute(
             "SELECT * FROM expense_data ORDER BY product_code, product_name, pay_mode").fetchall()]
         products = [dict(r) for r in conn.execute(
             "SELECT DISTINCT product_name, product_code FROM raw_business "
             "WHERE product_name IS NOT NULL AND product_name <> '' ORDER BY product_name").fetchall()]
-    fields = ("cur_hq_surplus_salary", "cur_hq_surplus_service",
-              "year_hq_surplus_salary", "year_hq_surplus_service")
+        biz = conn.execute(
+            "SELECT product_code, product_name, pay_mode, pay_years, guarantee_years, "
+            "business_date, nianhua_guibao_fen FROM raw_business "
+            "WHERE business_date >= ? AND business_date <= ?", (year_start, as_of)
+        ).fetchall()
+
+    indexed = defaultdict(list)
+    for i, r in enumerate(rows):
+        indexed[str(r["product_code"] or "").strip()].append((i, r))
+
+    by_row_month = defaultdict(int)
+    matched_fen = unmatched_fen = 0
+    for r in biz:
+        pay = 1 if (not r["pay_years"] or r["pay_years"] <= 0
+                    or str(r["pay_mode"] or "").strip() == "趸交") else int(r["pay_years"])
+        gua = str(r["guarantee_years"] or "").strip()
+        keys = ([f"{pay}P{gua}"] if gua.isdigit() else []) + [str(pay)]
+        hit = None
+        for k in keys:
+            for idx, er in indexed[str(r["product_code"] or "").strip()]:
+                if str(er["pay_mode"] or "").strip() == k:
+                    hit = idx
+                    break
+            if hit is not None:
+                break
+        fen = r["nianhua_guibao_fen"] or 0
+        if hit is None:
+            unmatched_fen += fen
+        else:
+            matched_fen += fen
+            by_row_month[(hit, str(r["business_date"])[:7])] += fen
+
     out = []
-    for r in rows:
+    cur_sal = cur_svc = yr_sal = yr_svc = 0
+    for i, r in enumerate(rows):
         item = {k: v for k, v in r.items() if not k.endswith("_fen")}
-        for k in fields:
-            item[k] = fen_to_yuan(r[f"{k}_fen"])
+        sal_rate = r.get("surplus_salary_rate") or 0
+        svc_rate = r.get("surplus_service_rate") or 0
+        c_sal = c_svc = y_sal = y_svc = 0
+        for (ri, mo), fen in by_row_month.items():
+            if ri != i:
+                continue
+            a, b = int(round(fen * sal_rate)), int(round(fen * svc_rate))
+            y_sal += a
+            y_svc += b
+            if mo == cur_month:
+                c_sal += a
+                c_svc += b
+        item["cur_hq_surplus_salary"] = fen_to_yuan(c_sal)
+        item["cur_hq_surplus_service"] = fen_to_yuan(c_svc)
+        item["year_hq_surplus_salary"] = fen_to_yuan(y_sal)
+        item["year_hq_surplus_service"] = fen_to_yuan(y_svc)
+        cur_sal += c_sal
+        cur_svc += c_svc
+        yr_sal += y_sal
+        yr_svc += y_svc
         out.append(item)
+
     pay_modes = sorted({r["pay_mode"] for r in out if r["pay_mode"]},
                        key=lambda x: (len(x), x))
+    summary = {
+        "month": cur_month, "year": d.year, "asOf": as_of,
+        "curHqSalary": fen_to_yuan(cur_sal), "curHqService": fen_to_yuan(cur_svc),
+        "curHqTotal": fen_to_yuan(cur_sal + cur_svc),
+        "yearHqSalary": fen_to_yuan(yr_sal), "yearHqService": fen_to_yuan(yr_svc),
+        "yearHqTotal": fen_to_yuan(yr_sal + yr_svc),
+        "matchedGuibao": fen_to_yuan(matched_fen),
+        "unmatchedGuibao": fen_to_yuan(unmatched_fen),
+    }
+    notes = list(EXPENSE_NOTES) + [
+        "当月/年总公司结余费用已按业务年化规保 × 台账「结余费用率」动态计算；"
+        "缴费方式按「缴费年数P保障年限」匹配（趸交按1年），无P后缀时按缴费年数匹配。",
+    ]
     return _wrap("费用分析", "比率 / 元",
                  {"rows": out, "payModes": pay_modes, "productCatalog": products,
-                  "notes": EXPENSE_NOTES},
-                 "", "expense_data（费用台账导入模版）")
+                  "notes": notes, "summary": summary},
+                 as_of, "expense_data + raw_business（按年化规保动态计算）")
 
 
 def supervision_alerts(filters: Dict, as_of: str) -> Dict:

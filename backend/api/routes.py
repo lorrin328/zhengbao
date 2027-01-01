@@ -156,8 +156,8 @@ def get_product_charts(request: Request):
 
 
 @router.get("/expense")
-def get_expense():
-    return queries.expense_analysis()
+def get_expense(request: Request):
+    return queries.expense_analysis(request.query_params.get("as_of"))
 
 
 @router.get("/targets")

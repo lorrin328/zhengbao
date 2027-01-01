@@ -6,7 +6,7 @@ from backend.api import routes
 from backend.config import STATIC_DIR
 
 ROOT = "/storage/Users/currentUser/Documents/coding/gongzuotai"
-OUT = os.path.join(ROOT, "证保经营分析工作台-v1.23-离线版.html")
+OUT = os.path.join(ROOT, "证保经营分析工作台-v1.24-离线版.html")
 
 meta = routes.meta()
 as_of = meta["asOf"]  # 数据基准日；today 仍为系统真实日期，驱动当前年月自动滚动
@@ -419,7 +419,7 @@ appjs = appjs.replace(old_init, "/* init 由离线引导脚本调用 */")
 data_json = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 bootstrap = "<script>window.__OFFLINE__=" + data_json + ";\n(async function init(){\n  bind();\n  await loadMeta();\n  await loadBoard();\n  await loadProductSections();\n  await loadHrSections();\n  await loadOutletSections();\n  await loadExpense();\n})();\n</script>"
 
-html = html.replace('<script src="/static/app.js?v=22"></script>',
+html = html.replace('<script src="/static/app.js?v=23"></script>',
                     "<script>\n" + appjs + "\n</script>\n" + bootstrap)
 assert '<script src="/static/app.js' not in html, "app.js 替换失败"
 html = html.replace('<script src="/static/festive.js?v=1"></script>',
