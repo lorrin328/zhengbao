@@ -676,6 +676,12 @@ def _month_hc(hr_rows: List[Dict], win: Tuple[str, str],
     return sum((r["month_start_hc"] + r["month_end_hc"]) / 2.0 for r in rows)
 
 
+def _monthly_mean(months: List[Dict], key: str) -> Optional[float]:
+    """趋势图均值：所选条件区间内有数据各月的算术平均。"""
+    vals = [m[key] for m in months if m.get(key) is not None]
+    return round(sum(vals) / len(vals), 6) if vals else None
+
+
 def hr_trend(filters: Dict, as_of: str,
              date_from: Optional[str] = None,
              date_to: Optional[str] = None) -> Dict:
@@ -709,6 +715,8 @@ def hr_trend(filters: Dict, as_of: str,
         })
     return _wrap("人员开单率与人均产能趋势", "% / 元",
                  {"months": months, "branches": branches,
+                  "avg": {"activeRate": _monthly_mean(months, "activeRate"),
+                          "perCapita": _monthly_mean(months, "perCapita")},
                   "dateFrom": date_from, "dateTo": date_to}, as_of)
 
 
@@ -916,6 +924,8 @@ def outlet_trend(filters: Dict, as_of: str,
         })
     return _wrap("网点活动率与网均产能趋势", "% / 元",
                  {"months": months, "outletCount": count,
+                  "avg": {"activeRate": _monthly_mean(months, "activeRate"),
+                          "avgOutletProd": _monthly_mean(months, "avgOutletProd")},
                   "dateFrom": date_from, "dateTo": date_to}, as_of)
 
 

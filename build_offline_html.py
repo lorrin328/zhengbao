@@ -6,7 +6,7 @@ from backend.api import routes
 from backend.config import STATIC_DIR
 
 ROOT = "/storage/Users/currentUser/Documents/coding/gongzuotai"
-OUT = os.path.join(ROOT, "证保经营分析工作台-v1.26-离线版.html")
+OUT = os.path.join(ROOT, "证保经营分析工作台-v1.27-离线版.html")
 
 meta = routes.meta()
 as_of = meta["asOf"]  # 数据基准日；today 仍为系统真实日期，驱动当前年月自动滚动
@@ -105,6 +105,10 @@ function _offlineWrap(metric, unit, data) {
   return {meta: {metric, unit, dataSource: '离线快照（SQLite + Excel 导入管道）', asOf: window.__OFFLINE__.meta.today}, data};
 }
 function _cmp(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
+function _mean(rows, key) {
+  const vs = rows.map(x => x[key]).filter(v => v !== null && v !== undefined && isFinite(Number(v)));
+  return vs.length ? Math.round(vs.reduce((a, b) => a + Number(b), 0) / vs.length * 1e6) / 1e6 : null;
+}
 function offlineTrend(q) {
   const S = window.__OFFLINE__, F = S.fields, idx = {};
   F.forEach((f, i) => idx[f] = i);
@@ -176,6 +180,7 @@ function offlineHrTrend(q) {
     m++; if (m > 12) { m = 1; y++; }
   }
   return _offlineWrap('人员开单率与人均产能趋势', '% / 元', {months, branches,
+    avg: {activeRate: _mean(months, 'activeRate'), perCapita: _mean(months, 'perCapita')},
     dateFrom: q.get('date_from') || '', dateTo: q.get('date_to') || ''});
 }
 function _offlineStaffTop(rows, idx, names, tenures, start, end, limit) {
@@ -281,6 +286,7 @@ function offlineOutletTrend(q) {
     m++; if (m > 12) { m = 1; y++; }
   }
   return _offlineWrap('网点活动率与网均产能趋势', '% / 元', {months, outletCount: count,
+    avg: {activeRate: _mean(months, 'activeRate'), avgOutletProd: _mean(months, 'avgOutletProd')},
     dateFrom: q.get('date_from') || '', dateTo: q.get('date_to') || ''});
 }
 function _offlineHonorTop(rows, idx, start, end, limit) {
@@ -419,7 +425,7 @@ appjs = appjs.replace(old_init, "/* init 由离线引导脚本调用 */")
 data_json = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 bootstrap = "<script>window.__OFFLINE__=" + data_json + ";\n(async function init(){\n  bind();\n  await loadMeta();\n  await loadBoard();\n  await loadProductSections();\n  await loadHrSections();\n  await loadOutletSections();\n  await loadExpense();\n})();\n</script>"
 
-html = html.replace('<script src="/static/app.js?v=25"></script>',
+html = html.replace('<script src="/static/app.js?v=26"></script>',
                     "<script>\n" + appjs + "\n</script>\n" + bootstrap)
 assert '<script src="/static/app.js' not in html, "app.js 替换失败"
 html = html.replace('<script src="/static/festive.js?v=1"></script>',

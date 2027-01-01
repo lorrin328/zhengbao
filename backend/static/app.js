@@ -419,12 +419,29 @@ async function loadHrSections() {
   } catch (e) { alert('人员分析加载失败：' + e.message); }
 }
 
+function _avgMarkLine(value, text, color, pos) {
+  if (value === null || value === undefined) return undefined;
+  return {
+    silent: true, symbol: 'none', animation: false,
+    lineStyle: {type: 'dashed', width: 1.5, color, opacity: .85},
+    label: {show: true, position: pos, distance: 3, formatter: text,
+      color, fontSize: 11, fontWeight: 600,
+      backgroundColor: 'rgba(255,255,255,.88)', padding: [2, 5], borderRadius: 3},
+    data: [{yAxis: value}],
+  };
+}
+
 let _hrChartResizeBound = false;
 function renderHrTrend(d) {
   const el = $('hrTrendChart');
   if (!el) return;
   const data = (d && d.data) || {};
   const months = data.months || [];
+  const avg = data.avg || {};
+  const avgRate = avg.activeRate, avgProd = avg.perCapita;
+  const avgHtml =
+    (avgRate === null || avgRate === undefined ? '' : `<br/>均值 · 人员开单率：${(avgRate * 100).toFixed(2)}%`) +
+    (avgProd === null || avgProd === undefined ? '' : `<br/>均值 · 人均产能：${fmtChartMoney(avgProd)}`);
   const unitLabel = state.unit === 'wan' ? '万元' : '元';
   const div = state.unit === 'wan' ? 10000 : 1;
   const chart = echarts.getInstanceByDom(el) || echarts.init(el);
@@ -435,7 +452,7 @@ function renderHrTrend(d) {
         return `${esc(m.month)}<br/>人员开单率：${m.activeRate === null ? '—' : (m.activeRate * 100).toFixed(2) + '%'}` +
           `<br/>人均产能：${m.perCapita === null || m.perCapita === undefined ? '—' : fmtChartMoney(m.perCapita)}` +
           `<br/>开单人力：${m.activeStaff ?? '—'} / 月均在职人力：${m.headcount ?? '—'}` +
-          `<br/>月末在职人力：${m.monthEndHc ?? '—'}`;
+          `<br/>月末在职人力：${m.monthEndHc ?? '—'}` + avgHtml;
       }},
     legend: {data: ['人员开单率', '人均产能'], top: 0},
     grid: {left: 64, right: 76, top: 46, bottom: 48},
@@ -451,11 +468,15 @@ function renderHrTrend(d) {
       {name: '人员开单率', type: 'line', smooth: true, symbolSize: 6, yAxisIndex: 0,
        data: months.map(x => x.activeRate === null ? null : +(x.activeRate * 100).toFixed(2)),
        itemStyle: {color: '#b91c1c'}, lineStyle: {width: 2.5},
+       markLine: avgRate === null || avgRate === undefined ? undefined :
+         _avgMarkLine(+(avgRate * 100).toFixed(2), `均值 ${(avgRate * 100).toFixed(2)}%`, '#b91c1c', 'insideEndTop'),
        label: {show: true, position: 'top', distance: 5, fontSize: 10, color: '#b91c1c',
                formatter: p => p.value === null || p.value === undefined ? '' : Number(p.value).toFixed(1) + '%'}},
       {name: '人均产能', type: 'line', smooth: true, symbolSize: 6, yAxisIndex: 1,
        data: months.map(x => x.perCapita === null ? null : +(x.perCapita / div).toFixed(2)),
        itemStyle: {color: '#c4901e'}, lineStyle: {width: 2.5},
+       markLine: avgProd === null || avgProd === undefined ? undefined :
+         _avgMarkLine(+(avgProd / div).toFixed(2), `均值 ${fmtChartMoney(avgProd)}`, '#c4901e', 'insideEndBottom'),
        label: {show: true, position: 'bottom', distance: 5, fontSize: 10, color: '#a47618',
                formatter: p => p.value === null || p.value === undefined ? '' : Number(p.value).toLocaleString('zh-CN', {maximumFractionDigits: state.unit === 'wan' ? 1 : 0})}},
     ],
@@ -530,6 +551,11 @@ function renderOutletTrend(d) {
   if (!el) return;
   const data = (d && d.data) || {};
   const months = data.months || [];
+  const avg = data.avg || {};
+  const avgRate = avg.activeRate, avgProd = avg.avgOutletProd;
+  const avgHtml =
+    (avgRate === null || avgRate === undefined ? '' : `<br/>均值 · 网点活动率：${(avgRate * 100).toFixed(2)}%`) +
+    (avgProd === null || avgProd === undefined ? '' : `<br/>均值 · 网均产能：${fmtChartMoney(avgProd)}`);
   const unitLabel = state.unit === 'wan' ? '万元' : '元';
   const div = state.unit === 'wan' ? 10000 : 1;
   const chart = echarts.getInstanceByDom(el) || echarts.init(el);
@@ -539,7 +565,7 @@ function renderOutletTrend(d) {
         const m = months[ps[0].dataIndex] || {};
         return `${esc(m.month)}<br/>网点活动率：${m.activeRate === null ? '—' : (m.activeRate * 100).toFixed(2) + '%'}` +
           `<br/>网均产能：${m.avgOutletProd === null || m.avgOutletProd === undefined ? '—' : fmtChartMoney(m.avgOutletProd)}` +
-          `<br/>活动网点：${m.activeOutlets ?? '—'} / ${data.outletCount ?? '—'}`;
+          `<br/>活动网点：${m.activeOutlets ?? '—'} / ${data.outletCount ?? '—'}` + avgHtml;
       }},
     legend: {data: ['网点活动率', '网均产能'], top: 0},
     grid: {left: 64, right: 76, top: 46, bottom: 48},
@@ -555,11 +581,15 @@ function renderOutletTrend(d) {
       {name: '网点活动率', type: 'line', smooth: true, symbolSize: 6, yAxisIndex: 0,
        data: months.map(x => x.activeRate === null ? null : +(x.activeRate * 100).toFixed(2)),
        itemStyle: {color: '#b91c1c'}, lineStyle: {width: 2.5},
+       markLine: avgRate === null || avgRate === undefined ? undefined :
+         _avgMarkLine(+(avgRate * 100).toFixed(2), `均值 ${(avgRate * 100).toFixed(2)}%`, '#b91c1c', 'insideEndTop'),
        label: {show: true, position: 'top', distance: 5, fontSize: 10, color: '#b91c1c',
                formatter: p => p.value === null || p.value === undefined ? '' : Number(p.value).toFixed(1) + '%'}},
       {name: '网均产能', type: 'line', smooth: true, symbolSize: 6, yAxisIndex: 1,
        data: months.map(x => x.avgOutletProd === null ? null : +(x.avgOutletProd / div).toFixed(2)),
        itemStyle: {color: '#c4901e'}, lineStyle: {width: 2.5},
+       markLine: avgProd === null || avgProd === undefined ? undefined :
+         _avgMarkLine(+(avgProd / div).toFixed(2), `均值 ${fmtChartMoney(avgProd)}`, '#c4901e', 'insideEndBottom'),
        label: {show: true, position: 'bottom', distance: 5, fontSize: 10, color: '#a47618',
                formatter: p => p.value === null || p.value === undefined ? '' : Number(p.value).toLocaleString('zh-CN', {maximumFractionDigits: state.unit === 'wan' ? 1 : 0})}},
     ],
