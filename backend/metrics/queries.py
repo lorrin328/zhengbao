@@ -1211,3 +1211,91 @@ def supervision_alerts(filters: Dict, as_of: str) -> Dict:
                     })
     return _wrap("开局督导预警", "元", {"alerts": alerts}, as_of,
                  "raw_business + 2027督导安排v1.1")
+
+
+# ============ 市场份额（IMA 业务报表「同业」sheet） ============
+
+def market_share(date_from: Optional[str] = None, date_to: Optional[str] = None) -> Dict:
+    """按时间顺序输出我司期交/总保费市占与同业占比趋势。
+
+    默认区间为数据最新年份的 1 月 1 日至最新统计日（当年最新值）；
+    传入 date_from/date_to 可按起止日期筛选历年各时间段。
+    """
+    with db_session() as conn:
+        trend = [dict(r) for r in conn.execute(
+            "SELECT stat_date,channel,metric,insurer,share FROM market_share "
+            "ORDER BY stat_date,channel,metric,insurer").fetchall()]
+        rank = [dict(r) for r in conn.execute(
+            "SELECT stat_date,insurer,qijiao_wan,qijiao_rank,qijiao_share,"
+            "total_wan,total_rank,total_share,channel FROM market_share_rank "
+            "ORDER BY stat_date,insurer").fetchall()]
+        status = [dict(r) for r in conn.execute(
+            "SELECT stat_date,qijiao_wan,industry_qijiao_wan,qijiao_rank,qijiao_share,"
+            "total_wan,industry_total_wan,total_rank,total_share FROM market_share_status "
+            "ORDER BY stat_date").fetchall()]
+
+    all_dates = sorted({r["stat_date"] for r in trend} |
+                       {r["stat_date"] for r in rank} |
+                       {r["stat_date"] for r in status})
+    if not all_dates:
+        return _wrap("市场份额", "%", {
+            "dateBounds": {"min": "", "max": ""}, "range": {},
+            "latest": None, "ourShare": [], "trend": [], "rank": [],
+            "dates": [], "channels": [], "insurers": [],
+        }, date.today().isoformat(), "IMA知识库/证保业务报表[同业]")
+
+    bounds = {"min": all_dates[0], "max": all_dates[-1]}
+    # 默认：当年（以数据最新日期所在年份为准）最新值
+    default_from = f"{bounds['max'][:4]}-01-01"
+    default_to = bounds["max"]
+    is_default = not date_from and not date_to
+    d_from = (date_from or default_from)[:10]
+    d_to = (date_to or default_to)[:10]
+    if d_from > d_to:
+        d_from, d_to = d_to, d_from
+
+    def _in(dt: str) -> bool:
+        return d_from <= dt <= d_to
+
+    # 我司市占时间序：市场地位「证保合计」行优先，缺失时由各保司排名表太平行补齐
+    by_date = {}
+    for r in status:
+        if _in(r["stat_date"]):
+            by_date[r["stat_date"]] = {k: v for k, v in r.items() if k != "source"}
+    for r in rank:
+        if r["insurer"] != "太平" or not _in(r["stat_date"]):
+            continue
+        if r["stat_date"] in by_date:
+            continue
+        q_wan, q_share = r.get("qijiao_wan"), r.get("qijiao_share")
+        t_wan, t_share = r.get("total_wan"), r.get("total_share")
+        by_date[r["stat_date"]] = {
+            "stat_date": r["stat_date"],
+            "qijiao_wan": q_wan,
+            "industry_qijiao_wan": q_wan / q_share if q_wan and q_share else None,
+            "qijiao_rank": f"{int(r['qijiao_rank'])}/{int(r['qijiao_rank'])+4}" if r.get("qijiao_rank") else "",
+            "qijiao_share": q_share,
+            "total_wan": t_wan,
+            "industry_total_wan": t_wan / t_share if t_wan and t_share else None,
+            "total_rank": f"{int(r['total_rank'])}/{int(r['total_rank'])+4}" if r.get("total_rank") else "",
+            "total_share": t_share,
+        }
+    our_share = [by_date[d] for d in sorted(by_date)]
+    latest = our_share[-1] if our_share else None
+
+    t_rows = [{k: v for k, v in r.items() if k != "source"} for r in trend if _in(r["stat_date"])]
+    r_rows = [{k: v for k, v in r.items() if k != "source"} for r in rank if _in(r["stat_date"])]
+    dates = sorted({r["stat_date"] for r in t_rows})
+    channels = sorted({r["channel"] for r in t_rows})
+    insurers = sorted({r["insurer"] for r in t_rows} | {r["insurer"] for r in r_rows})
+    return _wrap("市场份额", "%", {
+        "dateBounds": bounds,
+        "range": {"from": d_from, "to": d_to, "default": is_default},
+        "latest": latest,
+        "ourShare": our_share,
+        "trend": t_rows,
+        "rank": r_rows,
+        "dates": dates,
+        "channels": channels,
+        "insurers": insurers,
+    }, d_to, "IMA知识库/证保业务报表[同业]")

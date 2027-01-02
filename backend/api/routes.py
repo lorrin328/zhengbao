@@ -160,6 +160,12 @@ def get_expense(request: Request):
     return queries.expense_analysis(request.query_params.get("as_of"))
 
 
+@router.get("/market-share")
+def get_market_share(request: Request):
+    q = dict(request.query_params)
+    return queries.market_share(q.get("date_from"), q.get("date_to"))
+
+
 @router.get("/targets")
 def get_targets():
     with db_session() as conn:

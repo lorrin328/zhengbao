@@ -151,6 +151,22 @@ CREATE TABLE IF NOT EXISTS expense_data (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_expense_key
     ON expense_data(product_name, product_code, pay_mode);
+
+-- 市场份额（来源：IMA 知识库「证保业务报表」同业 sheet）
+CREATE TABLE IF NOT EXISTS market_share (
+    stat_date TEXT NOT NULL, channel TEXT NOT NULL, metric TEXT NOT NULL,
+    insurer TEXT NOT NULL, share REAL, source TEXT,
+    PRIMARY KEY (stat_date, channel, metric, insurer));
+CREATE TABLE IF NOT EXISTS market_share_rank (
+    stat_date TEXT NOT NULL, insurer TEXT NOT NULL,
+    qijiao_wan REAL, qijiao_rank REAL, qijiao_share REAL,
+    total_wan REAL, total_rank REAL, total_share REAL,
+    channel TEXT, source TEXT,
+    PRIMARY KEY (stat_date, insurer));
+CREATE TABLE IF NOT EXISTS market_share_status (
+    stat_date TEXT PRIMARY KEY, qijiao_wan REAL, industry_qijiao_wan REAL,
+    qijiao_rank TEXT, qijiao_share REAL, total_wan REAL,
+    industry_total_wan REAL, total_rank TEXT, total_share REAL, source TEXT);
 """
 
 
@@ -177,9 +193,33 @@ def _migrate_expense(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
+def _seed_market_share(conn: sqlite3.Connection) -> None:
+    """市场份额表为空时，从随包内置的 market_share_seed.json 初始化。"""
+    import json
+    from pathlib import Path
+    if conn.execute("SELECT COUNT(*) FROM market_share").fetchone()[0] > 0:
+        return
+    seed_path = Path(__file__).resolve().parent.parent / "data" / "market_share_seed.json"
+    if not seed_path.exists():
+        return
+    seed = json.loads(seed_path.read_text(encoding="utf-8"))
+    conn.executemany(
+        "INSERT OR REPLACE INTO market_share VALUES (:stat_date,:channel,:metric,:insurer,:share,:source)",
+        seed.get("trend", []))
+    conn.executemany(
+        "INSERT OR REPLACE INTO market_share_rank VALUES (:stat_date,:insurer,:qijiao_wan,:qijiao_rank,"
+        ":qijiao_share,:total_wan,:total_rank,:total_share,:channel,:source)",
+        seed.get("rank", []))
+    conn.executemany(
+        "INSERT OR REPLACE INTO market_share_status VALUES (:stat_date,:qijiao_wan,:industry_qijiao_wan,"
+        ":qijiao_rank,:qijiao_share,:total_wan,:industry_total_wan,:total_rank,:total_share,:source)",
+        seed.get("status", []))
+
+
 def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA_SQL)
     _migrate_expense(conn)
+    _seed_market_share(conn)
     # 预置 2027 开局督导目标（督导文件附件一，万元 -> 分）
     for stage, phases in OPENING_STAGES.items():
         for phase, start, end in phases:

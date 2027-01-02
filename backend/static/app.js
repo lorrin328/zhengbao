@@ -13,6 +13,7 @@ const state = {
   hrHonor: null,
   outletTrend: null,
   outletHonor: null,
+  marketShare: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -917,6 +918,187 @@ function renderExpense(d) {
     .map(x => `<div>${esc(x)}</div>`).join('');
 }
 
+/* ============ 八、市场份额 ============ */
+const MS_COLORS = {
+  '太平': '#b91c1c', '信诚': '#c4901e', '中意': '#2563eb', '中宏': '#0d9488',
+  '泰康': '#7c3aed', '同方': '#ea580c', '友邦': '#475569', '太保': '#db2777',
+};
+const MS_PALETTE = ['#b91c1c','#c4901e','#2563eb','#0d9488','#7c3aed','#ea580c','#475569','#db2777'];
+
+function _msChart(id) {
+  const el = $(id);
+  if (!el) return null;
+  const chart = echarts.getInstanceByDom(el) || echarts.init(el);
+  if (!el._msResizeBound) {
+    el._msResizeBound = true;
+    const doResize = () => { const c = echarts.getInstanceByDom(el); if (c) c.resize(); };
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(doResize).observe(el);
+    window.addEventListener('resize', doResize);
+  }
+  chart.resize();
+  requestAnimationFrame(() => chart.resize());
+  return chart;
+}
+
+async function loadMarketShare() {
+  try {
+    const q = new URLSearchParams();
+    const f = getVal('msFrom'), t = getVal('msTo');
+    if (f) q.set('date_from', f);
+    if (t) q.set('date_to', t);
+    state.marketShare = await api('/api/market-share' + (q.toString() ? '?' + q : ''));
+    renderMarketShare(state.marketShare);
+  } catch (e) {
+    $('msRangeHint').textContent = '加载失败：' + e.message;
+  }
+}
+
+function renderMarketShare(resp) {
+  const d = (resp && resp.data) || {};
+  const bounds = d.dateBounds || {}, range = d.range || {};
+  ['msFrom', 'msTo'].forEach(id => {
+    const el = $(id);
+    if (!el) return;
+    if (bounds.min) el.min = bounds.min;
+    if (bounds.max) el.max = bounds.max;
+  });
+  if (range.default) {
+    $('msFrom').value = '';
+    $('msTo').value = '';
+  } else {
+    if (!getVal('msFrom') && range.from) $('msFrom').value = range.from;
+    if (!getVal('msTo') && range.to) $('msTo').value = range.to;
+  }
+  const b = bounds.min && bounds.max ? `${bounds.min} ~ ${bounds.max}` : '暂无数据';
+  $('msRangeHint').textContent = `当前：${range.from || '—'} ~ ${range.to || '—'}${range.default ? '（默认当年最新）' : ''}｜数据覆盖：${b}`;
+  const ch = $('msChannel');
+  const channels = d.channels || [];
+  if (ch) {
+    const cur = ch.value;
+    ch.innerHTML = channels.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+    ch.value = channels.includes(cur) ? cur : (channels[0] || '');
+  }
+  renderMsHero(d);
+  renderMsOurTable(d);
+  renderMsOurChart(d);
+  renderMsPeerChart(d);
+  renderMsPeerTable(d);
+}
+
+function renderMsHero(d) {
+  const el = $('msHero');
+  if (!el) return;
+  const l = d.latest;
+  if (!l) { el.innerHTML = '<div class="market-hero-empty">所选区间暂无我司市占数据</div>'; return; }
+  const card = (title, share, rank, own, ind, color) => `
+    <div class="market-hero" style="--ms-accent:${color}">
+      <div class="market-hero-title">${title}<span class="market-hero-date">（截至${fmtCnDate(l.stat_date)}）</span></div>
+      <div class="market-hero-val">${fmtRate(share)}</div>
+      <div class="market-hero-sub">排名 ${esc(rank || '—')}　·　我司 ${Number(own ?? 0).toLocaleString('zh-CN', {maximumFractionDigits: 2})} 万 / 行业 ${ind === null || ind === undefined ? '—' : Number(ind).toLocaleString('zh-CN', {maximumFractionDigits: 2})} 万</div>
+    </div>`;
+  el.innerHTML =
+    card('我司期交市占', l.qijiao_share, l.qijiao_rank, l.qijiao_wan, l.industry_qijiao_wan, '#b91c1c') +
+    card('我司总保费市占', l.total_share, l.total_rank, l.total_wan, l.industry_total_wan, '#c4901e');
+}
+
+function renderMsOurTable(d) {
+  const rows = d.ourShare || [];
+  const head = [[th('统计日期'), th('我司期交（万）'), th('行业总期交（万）'), th('期交排名'), th('期交市占'),
+                 th('我司总保费（万）'), th('行业总保费（万）'), th('总保费排名'), th('总保费市占')]];
+  const body = rows.map(r => `<tr class="${r.stat_date === d.latest?.stat_date ? 'grand-row' : ''}">
+    <td>${esc(r.stat_date)}</td>
+    ${cell(r.qijiao_wan === null || r.qijiao_wan === undefined ? '—' : Number(r.qijiao_wan).toLocaleString('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2}))}
+    ${cell(r.industry_qijiao_wan === null || r.industry_qijiao_wan === undefined ? '—' : Number(r.industry_qijiao_wan).toLocaleString('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2}))}
+    ${cell(esc(r.qijiao_rank || '—'))}
+    ${cell(fmtRate(r.qijiao_share))}
+    ${cell(r.total_wan === null || r.total_wan === undefined ? '—' : Number(r.total_wan).toLocaleString('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2}))}
+    ${cell(r.industry_total_wan === null || r.industry_total_wan === undefined ? '—' : Number(r.industry_total_wan).toLocaleString('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2}))}
+    ${cell(esc(r.total_rank || '—'))}
+    ${cell(fmtRate(r.total_share))}
+  </tr>`).join('');
+  $('msOurTable').innerHTML = buildTable(head, body);
+}
+
+function renderMsOurChart(d) {
+  const chart = _msChart('msOurChart');
+  if (!chart) return;
+  const rows = d.ourShare || [];
+  const dates = rows.map(r => r.stat_date);
+  chart.setOption({
+    tooltip: {trigger: 'axis', valueFormatter: v => v === null || v === undefined ? '—' : Number(v).toFixed(2) + '%'},
+    legend: {data: ['期交市占', '总保费市占'], top: 0},
+    grid: {left: 56, right: 24, top: 46, bottom: rows.length > 12 ? 62 : 36},
+    xAxis: {type: 'category', data: dates, axisLabel: {fontSize: 11, rotate: dates.length > 10 ? 35 : 0}},
+    yAxis: {type: 'value', name: '市占率', min: 0, max: 100,
+            axisLabel: {formatter: v => v + '%'}},
+    dataZoom: rows.length > 20 ? [{type: 'inside'}, {type: 'slider', height: 16, bottom: 4}] : [],
+    series: [
+      {name: '期交市占', type: 'line', smooth: true, symbolSize: 7,
+       data: rows.map(r => r.qijiao_share === null ? null : +(r.qijiao_share * 100).toFixed(2)),
+       itemStyle: {color: '#b91c1c'}, lineStyle: {width: 2.5},
+       label: {show: true, position: 'top', fontSize: 10, color: '#b91c1c',
+               formatter: p => p.value === null || p.value === undefined ? '' : Number(p.value).toFixed(1) + '%'}},
+      {name: '总保费市占', type: 'line', smooth: true, symbolSize: 7,
+       data: rows.map(r => r.total_share === null ? null : +(r.total_share * 100).toFixed(2)),
+       itemStyle: {color: '#c4901e'}, lineStyle: {width: 2.5},
+       label: {show: true, position: 'bottom', fontSize: 10, color: '#a47618',
+               formatter: p => p.value === null || p.value === undefined ? '' : Number(p.value).toFixed(1) + '%'}},
+    ],
+  }, true);
+}
+
+function renderMsPeerChart(d) {
+  const chart = _msChart('msPeerChart');
+  if (!chart) return;
+  const channel = $('msChannel')?.value || (d.channels || [])[0] || '';
+  const metric = $('msMetric')?.value || '期交';
+  const dates = d.dates || [];
+  const rows = (d.trend || []).filter(r => r.channel === channel && r.metric === metric);
+  const insurers = [...new Set(rows.map(r => r.insurer))].sort((a, b) =>
+    (a === '太平' ? -1 : b === '太平' ? 1 : a.localeCompare(b, 'zh-CN')));
+  const byKey = {};
+  rows.forEach(r => { byKey[r.insurer + '|' + r.stat_date] = +(r.share * 100).toFixed(2); });
+  $('msTrendHint').textContent = `${channel}渠道 · ${metric}占比 · ${dates.length} 个时间点${dates.length ? `（${dates[0]} ~ ${dates[dates.length - 1]}）` : ''}`;
+  chart.setOption({
+    tooltip: {trigger: 'axis', valueFormatter: v => v === null || v === undefined ? '—' : Number(v).toFixed(2) + '%'},
+    legend: {data: insurers, top: 0, type: 'scroll'},
+    grid: {left: 56, right: 24, top: 46, bottom: dates.length > 12 ? 62 : 36},
+    xAxis: {type: 'category', data: dates, axisLabel: {fontSize: 11, rotate: dates.length > 10 ? 35 : 0}},
+    yAxis: {type: 'value', name: '占比', min: 0, axisLabel: {formatter: v => v + '%'}},
+    dataZoom: dates.length > 20 ? [{type: 'inside'}, {type: 'slider', height: 16, bottom: 4}] : [],
+    series: insurers.map((name, i) => ({
+      name, type: 'line', smooth: true, symbolSize: name === '太平' ? 7 : 4,
+      data: dates.map(dt => byKey[name + '|' + dt] ?? null),
+      connectNulls: false,
+      itemStyle: {color: MS_COLORS[name] || MS_PALETTE[i % MS_PALETTE.length]},
+      lineStyle: {width: name === '太平' ? 3 : 1.8,
+                  color: MS_COLORS[name] || MS_PALETTE[i % MS_PALETTE.length]},
+      z: name === '太平' ? 10 : 2,
+    })),
+  }, true);
+}
+
+function renderMsPeerTable(d) {
+  const rows = d.rank || [];
+  const dates = [...new Set(rows.map(r => r.stat_date))].sort();
+  const latest = dates[dates.length - 1];
+  const sel = rows.filter(r => r.stat_date === latest).sort((a, b) =>
+    (a.qijiao_rank || 99) - (b.qijiao_rank || 99));
+  const head = [[th('统计日期'), th('保司'), th('期交（万）'), th('期交排名'), th('期交占比'),
+                 th('总保费（万）'), th('总保费排名'), th('总保费占比'), th('合作渠道')]];
+  const body = sel.map(r => `<tr class="${r.insurer === '太平' ? 'grand-row' : ''}">
+    <td>${esc(latest || '—')}</td><td>${esc(r.insurer)}</td>
+    ${cell(r.qijiao_wan === null ? '—' : Number(r.qijiao_wan).toLocaleString('zh-CN', {maximumFractionDigits: 2}))}
+    ${cell(r.qijiao_rank === null ? '—' : '第' + r.qijiao_rank + '名')}
+    ${cell(fmtRate(r.qijiao_share))}
+    ${cell(r.total_wan === null ? '—' : Number(r.total_wan).toLocaleString('zh-CN', {maximumFractionDigits: 2}))}
+    ${cell(r.total_rank === null ? '—' : '第' + r.total_rank + '名')}
+    ${cell(fmtRate(r.total_share))}
+    <td>${esc(r.channel || '—')}</td>
+  </tr>`).join('');
+  $('msPeerTable').innerHTML = buildTable(head, body);
+}
+
 /* ============ 27年督导追踪 ============ */
 function renderSupervision(opening, alerts) {
   renderStages(opening.data.stages, 'supStageTable');
@@ -1090,6 +1272,20 @@ function bind() {
     TREND_FILTER_IDS.forEach(id => { $(id).value = ''; });
     loadTrend();
   });
+  ['msFrom', 'msTo'].forEach(id => $(id).addEventListener('change', loadMarketShare));
+  ['msChannel', 'msMetric'].forEach(id => $(id).addEventListener('change', () => {
+    if (state.marketShare) renderMarketShare(state.marketShare);
+  }));
+  $('btnMsDefault').addEventListener('click', () => {
+    $('msFrom').value = ''; $('msTo').value = '';
+    loadMarketShare();
+  });
+  $('btnMsAll').addEventListener('click', () => {
+    const b = state.marketShare?.data?.dateBounds || {};
+    if (b.min) $('msFrom').value = b.min;
+    if (b.max) $('msTo').value = b.max;
+    loadMarketShare();
+  });
   $('unitSelect').addEventListener('change', e => {
     state.unit = e.target.value;
     renderAll();
@@ -1106,7 +1302,7 @@ function bind() {
   $('expSearch').addEventListener('input', () => renderExpense(state.expense));
   $('expPayMode').addEventListener('change', () => renderExpense(state.expense));
   $('btnExpenseRefresh').addEventListener('click', loadExpense);
-  $('btnRefresh').addEventListener('click', async () => { await loadMeta(); await loadBoard(); await loadHrSections(); await loadOutletSections(); await loadExpense(); });
+  $('btnRefresh').addEventListener('click', async () => { await loadMeta(); await loadBoard(); await loadHrSections(); await loadOutletSections(); await loadExpense(); await loadMarketShare(); });
   $('granSeg').addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -1176,4 +1372,5 @@ function bind() {
   await loadHrSections();
   await loadOutletSections();
   await loadExpense();
+  await loadMarketShare();
 })();

@@ -6,7 +6,7 @@ from backend.api import routes
 from backend.config import STATIC_DIR
 
 ROOT = "/storage/Users/currentUser/Documents/coding/gongzuotai"
-OUT = os.path.join(ROOT, "证保经营分析工作台-v1.28-离线版.html")
+OUT = os.path.join(ROOT, "证保经营分析工作台-v1.29-离线版.html")
 
 meta = routes.meta()
 as_of = meta["asOf"]  # 数据基准日；today 仍为系统真实日期，驱动当前年月自动滚动
@@ -51,6 +51,7 @@ snapshot = {
     "rows": raw_rows,
     "hrFields": hr_fields,
     "hrRows": hr_rows,
+    "marketShare": json.loads((STATIC_DIR.parent / "data" / "market_share_seed.json").read_text(encoding="utf-8")),
 }
 
 html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
@@ -88,9 +89,45 @@ offline_api = r"""async function api(url, opts) {
   if (path === '/api/product') return offlineProduct(q);
   if (path === '/api/product-charts') return offlineProductCharts(q);
   if (path === '/api/expense') return S.expense;
+  if (path === '/api/market-share') return offlineMarketShare(q);
   if (path === '/api/targets') return S.targets;
   if (path === '/api/outlet-config') return S.outletConfig;
   throw new Error('离线快照不支持该接口：' + url);
+}
+function offlineMarketShare(q) {
+  const M = window.__OFFLINE__.marketShare || {trend: [], rank: [], status: []};
+  const allDates = [...new Set([...M.trend, ...M.rank, ...M.status].map(r => r.stat_date))].sort(_cmp);
+  if (!allDates.length) return _offlineWrap('市场份额', '%',
+    {dateBounds: {min: '', max: ''}, range: {}, latest: null, ourShare: [], trend: [], rank: [],
+     dates: [], channels: [], insurers: []});
+  const bounds = {min: allDates[0], max: allDates[allDates.length - 1]};
+  const defaultFrom = bounds.max.slice(0, 4) + '-01-01', defaultTo = bounds.max;
+  const isDefault = !q.get('date_from') && !q.get('date_to');
+  let from = q.get('date_from') || defaultFrom, to = q.get('date_to') || defaultTo;
+  if (from > to) [from, to] = [to, from];
+  const inR = r => r.stat_date >= from && r.stat_date <= to;
+  const strip = r => Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'source'));
+  const byDate = {};
+  M.status.filter(inR).forEach(r => { byDate[r.stat_date] = strip(r); });
+  M.rank.filter(r => r.insurer === '太平' && inR(r) && !byDate[r.stat_date]).forEach(r => {
+    byDate[r.stat_date] = {stat_date: r.stat_date, qijiao_wan: r.qijiao_wan,
+      industry_qijiao_wan: r.qijiao_wan && r.qijiao_share ? r.qijiao_wan / r.qijiao_share : null,
+      qijiao_rank: r.qijiao_rank ? `${Math.round(r.qijiao_rank)}/${Math.round(r.qijiao_rank) + 4}` : '',
+      qijiao_share: r.qijiao_share, total_wan: r.total_wan,
+      industry_total_wan: r.total_wan && r.total_share ? r.total_wan / r.total_share : null,
+      total_rank: r.total_rank ? `${Math.round(r.total_rank)}/${Math.round(r.total_rank) + 4}` : '',
+      total_share: r.total_share};
+  });
+  const ourShare = Object.keys(byDate).sort(_cmp).map(d => byDate[d]);
+  const trend = M.trend.filter(inR).map(strip), rank = M.rank.filter(inR).map(strip);
+  return _offlineWrap('市场份额', '%', {
+    dateBounds: bounds, range: {from, to, default: isDefault},
+    latest: ourShare.length ? ourShare[ourShare.length - 1] : null,
+    ourShare, trend, rank,
+    dates: [...new Set(trend.map(r => r.stat_date))].sort(_cmp),
+    channels: [...new Set(trend.map(r => r.channel))].sort(_cmp),
+    insurers: [...new Set([...trend, ...rank].map(r => r.insurer))].sort(_cmp),
+  });
 }
 function _offlineRows(q) {
   const S = window.__OFFLINE__, F = S.fields;
@@ -421,12 +458,13 @@ old_init = """(async function init() {
   await loadHrSections();
   await loadOutletSections();
   await loadExpense();
+  await loadMarketShare();
 })();"""
 assert old_init in appjs, "init() 未匹配"
 appjs = appjs.replace(old_init, "/* init 由离线引导脚本调用 */")
 
 data_json = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-bootstrap = "<script>window.__OFFLINE__=" + data_json + ";\n(async function init(){\n  bind();\n  await loadMeta();\n  await loadBoard();\n  await loadProductSections();\n  await loadHrSections();\n  await loadOutletSections();\n  await loadExpense();\n})();\n</script>"
+bootstrap = "<script>window.__OFFLINE__=" + data_json + ";\n(async function init(){\n  bind();\n  await loadMeta();\n  await loadBoard();\n  await loadProductSections();\n  await loadHrSections();\n  await loadOutletSections();\n  await loadExpense();\n  await loadMarketShare();\n})();\n</script>"
 
 html = html.replace('<button class="btn btn-primary" id="btnSaveTargets">保存目标</button>',
                     '<button class="btn btn-primary" id="btnSaveTargets" disabled>保存目标（离线只读）</button>')
@@ -436,7 +474,7 @@ html = html.replace('<button class="btn btn-primary" id="btnSaveOutletConfig">�
                     '<button class="btn btn-primary" id="btnSaveOutletConfig" disabled>保存网点数（离线只读）</button>')
 html = html.replace('<span id="outletConfigResult" class="muted"></span>',
                     '<span id="outletConfigResult" class="muted">离线预览只读，网点数配置请启动服务版</span>')
-html = html.replace('<script src="/static/app.js?v=26"></script>',
+html = html.replace('<script src="/static/app.js?v=27"></script>',
                     "<script>\n" + appjs + "\n</script>\n" + bootstrap)
 assert '<script src="/static/app.js' not in html, "app.js 替换失败"
 html = html.replace('<script src="/static/festive.js?v=1"></script>',
