@@ -27,6 +27,14 @@ def startup():
                 if cands:
                     p = max(cands, key=lambda x: x.stat().st_mtime)
                     fn(str(p), p.name, "replace")
+    from .config import EXCEL_DIR
+    with db_session() as conn:
+        pre_cnt = conn.execute("SELECT COUNT(*) FROM raw_prerecord").fetchone()[0]
+    if pre_cnt == 0 and EXCEL_DIR.exists():
+        cands = [p for p in EXCEL_DIR.glob("预录终版*.xlsx")]
+        if cands:
+            from .etl.prerecord_pipeline import import_prerecord
+            import_prerecord(str(max(cands, key=lambda x: x.stat().st_mtime)))
 
 
 @app.get("/")

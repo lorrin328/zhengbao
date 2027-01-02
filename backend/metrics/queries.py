@@ -492,10 +492,138 @@ def achievement(filters: Dict, as_of: str, metric: str = "qijiao") -> Dict:
                   "targetConfigured": sum(len(v) for v in targets.values())}, as_of)
 
 
-# ============ 四、27年首战业务达成情况 ============
+# ============ 四、27年首季业务达成情况 ============
+
+def _prerecord_conversion(filters: Dict, biz_rows: List[Dict]) -> Dict:
+    """预录转化：以「预录终版」投保单为基数，按投保单号匹配业务报表实际承保。
+
+    预录保费取「期交保费」列，与 raw_business.qijiao_fen 完全同口径；
+    承保窗口取 2027 首季（2027-01-01 ~ 2027-03-31）。
+    """
+    with db_session() as conn:
+        pre = [dict(r) for r in conn.execute(
+            "SELECT * FROM raw_prerecord ORDER BY branch, project_name, apply_no").fetchall()]
+    info = {
+        "source": "预录终版 (1).xlsx / 终版", "applyDate": "",
+        "rows": [], "totals": [], "conclusion": [],
+        "summary": {"preCount": 0, "premium": 0, "underCount": 0, "underPremium": 0,
+                    "unconvertedCount": 0, "unconvertedPremium": 0,
+                    "countRate": None, "premiumRate": None},
+    }
+    if not pre:
+        return info
+
+    def _hit(v, key):
+        vals = filters.get(key)
+        if not vals:
+            return True
+        if isinstance(vals, str):
+            vals = [x for x in vals.split(",") if x]
+        return str(v) in [str(x) for x in vals]
+
+    pre = [r for r in pre if _hit(r["branch"], "branch")
+           and _hit(r["project_name"], "project") and _hit(r["broker_company"], "broker")]
+    if not pre:
+        return info
+
+    biz_by_no = {r["policy_no"]: r for r in biz_rows
+                 if r.get("policy_no") and "2027-01-01" <= r["business_date"] <= "2027-03-31"}
+    apply_dates = sorted({r["apply_date"] for r in pre if r["apply_date"]})
+    info["source"] = pre[0].get("source_file") or "预录终版 / 终版"
+    info["applyDate"] = apply_dates[0] if apply_dates else ""
+
+    agg = {}
+    unconverted = []
+    for r in pre:
+        key = (r["branch"], r["project_name"])
+        a = agg.setdefault(key, {"branch": r["branch"], "project": r["project_name"],
+                                 "broker": r["broker_company"], "preCount": 0, "preFen": 0,
+                                 "underCount": 0, "underFen": 0})
+        a["preCount"] += 1
+        a["preFen"] += r["qijiao_fen"] or 0
+        b = biz_by_no.get(r["apply_no"])
+        if b:
+            a["underCount"] += 1
+            a["underFen"] += b["qijiao_fen"] or 0
+        else:
+            unconverted.append(r)
+
+    def _mk(label, pre_n, pre_fen, und_n, und_fen, branch="", project="", broker=""):
+        return {
+            "label": label, "branch": branch, "project": project, "broker": broker,
+            "preCount": pre_n, "premium": fen_to_yuan(pre_fen),
+            "underCount": und_n, "underPremium": fen_to_yuan(und_fen),
+            "countRate": und_n / pre_n if pre_n else None,
+            "premiumRate": und_fen / pre_fen if pre_fen else None,
+        }
+
+    order = [(PROJECT_BRANCH.get(p), p) for p in PROJECTS]
+    keys = [k for k in order if k in agg] + [k for k in sorted(agg) if k not in order]
+    rows = []
+    for k in keys:
+        a = agg[k]
+        rows.append(_mk("", a["preCount"], a["preFen"], a["underCount"], a["underFen"],
+                        branch=a["branch"], project=a["project"], broker=a["broker"]))
+
+    def _sum(items, label):
+        return _mk(label, sum(x["preCount"] for x in items),
+                   sum(int(round(x["premium"] * 100)) for x in items),
+                   sum(x["underCount"] for x in items),
+                   sum(int(round(x["underPremium"] * 100)) for x in items))
+
+    total = _sum(rows, "证券合计")
+    gf = _sum([x for x in rows if x["broker"] == "广发证券"], "广发证券小计")
+    zx = _sum([x for x in rows if x["broker"] == "中信证券"], "中信证券小计")
+    info["rows"] = rows
+    info["totals"] = [total, gf, zx]
+    info["summary"] = {
+        "preCount": total["preCount"], "premium": total["premium"],
+        "underCount": total["underCount"], "underPremium": total["underPremium"],
+        "unconvertedCount": total["preCount"] - total["underCount"],
+        "unconvertedPremium": round(total["premium"] - total["underPremium"], 2),
+        "countRate": total["countRate"], "premiumRate": total["premiumRate"],
+    }
+
+    # 结论：基于当期实际数据动态生成（结论中金额统一用万元）
+    s = info["summary"]
+    wan = lambda yuan: yuan / 10000.0
+    concl = [
+        f"总体转化：预录 {s['preCount']} 件 / {wan(s['premium']):,.2f} 万元（期交保费口径），"
+        f"实际承保 {s['underCount']} 件 / {wan(s['underPremium']):,.2f} 万元，"
+        f"件数转化率 {s['countRate']*100:.1f}%、保费转化率 {s['premiumRate']*100:.1f}%；"
+        f"未转化 {s['unconvertedCount']} 件 / {wan(s['unconvertedPremium']):,.2f} 万元。",
+    ]
+    un_fen = [(r["qijiao_fen"] or 0, r) for r in unconverted]
+    un_fen.sort(key=lambda x: -x[0])
+    top_sum = sum(x[0] for x in un_fen[:2])
+    if s["unconvertedPremium"] > 0 and un_fen:
+        orgs = "/".join(sorted({r["project_name"] or r["sale_org"] for _, r in un_fen[:2]}))
+        concl.append(
+            f"未转化集中度：前 2 件大额预录（{orgs}）合计 {wan(fen_to_yuan(top_sum)):,.2f} 万元，"
+            f"占未转化期交保费的 {top_sum / (s['unconvertedPremium']*100) * 100:.1f}%；"
+            f"其中含批扣失败 {sum(1 for _, r in un_fen if r['status'] == '批扣失败')} 件，"
+            f"其余多为承保中在途件，建议优先跟进大额件批扣与核保进度。"
+        )
+    ranked = sorted([x for x in rows if x["premiumRate"] is not None],
+                    key=lambda x: -x["premiumRate"])
+    if len(ranked) >= 2:
+        best, worst = ranked[0], ranked[-1]
+        concl.append(
+            f"项目分化：{best['project']} 保费转化率最高（{best['premiumRate']*100:.1f}%，"
+            f"件数 {best['countRate']*100:.1f}%）；{worst['project']} 最低"
+            f"（{worst['premiumRate']*100:.1f}%，件数 {worst['countRate']*100:.1f}%），"
+            f"两者相差 {(best['premiumRate']-worst['premiumRate'])*100:.1f} 个百分点。"
+        )
+    concl.append(
+        f"渠道对比：广发证券件数转化率 {gf['countRate']*100:.1f}%、保费转化率 {gf['premiumRate']*100:.1f}%；"
+        f"中信证券件数转化率 {zx['countRate']*100:.1f}%、保费转化率 {zx['premiumRate']*100:.1f}%。"
+    )
+    info["conclusion"] = concl
+    return info
+
 
 def opening(filters: Dict, as_of: str) -> Dict:
-    """27 年首战三窗口达成 + 督导分阶段追踪。目标来自 2027 督导安排附件一。"""
+    """27 年首季三窗口达成 + 督导分阶段追踪 + 预录转化。目标来自 2027 督导安排附件一。"""
     rows = fetch_business(filters)
     f_branches = filters.get("branch")
     if isinstance(f_branches, str):
@@ -566,9 +694,11 @@ def opening(filters: Dict, as_of: str) -> Dict:
                        "achieved": fen_to_yuan(cum_ach) if stage_data else None,
                        "rate": rate(cum_ach, cum_tgt) if stage_data else None})
 
-    return _wrap("27年首战业务达成情况（期交保费）", "元",
+    return _wrap("27年首季业务达成情况（期交保费）", "元",
                  {"summary": summary, "stages": stages,
-                  "rules": SUPERVISION_RULES}, as_of, "raw_business + 2027督导安排v1.1")
+                  "rules": SUPERVISION_RULES,
+                  "prerecord": _prerecord_conversion(filters, rows)},
+                 as_of, "raw_business + 2027督导安排v1.1 + 预录终版")
 
 
 # ============ 五、人员分析 ============

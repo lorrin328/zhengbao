@@ -268,7 +268,7 @@ function renderAchievement(d) {
     : '目标待配置，可在「目标配置」页按机构×项目录入（达成率不默认 0%）';
 }
 
-/* ============ 四、27年首战业务达成情况 ============ */
+/* ============ 四、27年首季业务达成情况 ============ */
 function renderOpening(d) {
   // 严格对齐 Excel 第16–17行：机构(A)、项目(B) + 3 个窗口各 4 列(C~N)，共 14 列
   const head = [
@@ -295,6 +295,36 @@ function renderOpening(d) {
   }
   $('openingTable').innerHTML = buildTable(head, rows);
   renderStages(d.data.stages, 'stageTable');
+  renderPrerecord(d.data.prerecord);
+}
+
+function renderPrerecord(p) {
+  const tableEl = $('prerecordTable'), conclEl = $('prerecordConclusion');
+  if (!tableEl || !conclEl) return;
+  if (!p || !p.rows || !p.rows.length) {
+    tableEl.innerHTML = buildTable([[th('机构',1,2), th('项目',1,2), th('预录件数',1,2),
+      th('预录保费',1,2), th('承保件数',1,2), th('承保期交保费',1,2),
+      th('件数转化率',1,2), th('保费转化率',1,2)]], '');
+    conclEl.innerHTML = '<div class="muted">暂无预录数据</div>';
+    return;
+  }
+  const head = [[th('机构',1,2), th('项目',1,2), th('预录件数',1,2), th('预录保费',1,2),
+                 th('承保件数',1,2), th('承保期交保费',1,2),
+                 th('件数转化率',1,2), th('保费转化率',1,2)]];
+  const cells = r => cell(r.preCount) + cell(fmtMoney(r.premium)) +
+    cell(r.underCount) + cell(fmtMoney(r.underPremium)) +
+    cell(fmtRate(r.countRate), r.countRate === null ? 'na' : '') +
+    cell(fmtRate(r.premiumRate), r.premiumRate === null ? 'na' : '');
+  let rows = p.rows.map(r =>
+    `<tr><td>${esc(r.branch)}</td><td>${esc(r.project)}</td>${cells(r)}</tr>`
+  ).join('');
+  const totalCls = {'证券合计': 'grand-row', '广发证券小计': 'subtotal', '中信证券小计': 'subtotal'};
+  rows += (p.totals || []).map(t =>
+    `<tr class="${totalCls[t.label] || 'total-row'}"><td>${esc(t.label)}</td><td>合计</td>${cells(t)}</tr>`
+  ).join('');
+  tableEl.innerHTML = buildTable(head, rows);
+  conclEl.innerHTML = '<div class="prerecord-conclusion-title">对比分析结论</div>' +
+    '<ul>' + (p.conclusion || []).map(c => `<li>${esc(c)}</li>`).join('') + '</ul>';
 }
 
 function renderStages(stages, elId) {

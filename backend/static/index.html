@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>证保经营分析看板</title>
-<link rel="stylesheet" href="/static/style.css?v=32">
+<link rel="stylesheet" href="/static/style.css?v=33">
 <script src="/static/echarts.min.js"></script>
 </head>
 <body>
@@ -137,17 +137,26 @@
     <div class="table-scroll" id="achTable"></div>
   </section>
 
-  <!-- 四、27年首战业务达成情况 -->
+  <!-- 四、27年首季业务达成情况 -->
   <section class="module" id="mod-opening">
     <div class="module-head">
-      <h2><span class="idx">四</span>27年首战业务达成情况</h2>
+      <h2><span class="idx">四</span>27年首季业务达成情况</h2>
       <span class="module-tip">目标来源：2027年开局首季预收及首战业务督导安排 v1.1（期交保费）</span>
     </div>
-    <div class="table-scroll" id="openingTable"></div>
-    <details class="subpanel">
-      <summary>督导分阶段明细（预收 / 首战 / 决战）</summary>
-      <div class="table-scroll" id="stageTable"></div>
-    </details>
+    <div class="opening-part">
+      <h3 class="part-title">1. 首季业务达成情况</h3>
+      <div class="table-scroll" id="openingTable"></div>
+      <details class="subpanel">
+        <summary>督导分阶段明细（预收 / 首战 / 决战）</summary>
+        <div class="table-scroll" id="stageTable"></div>
+      </details>
+    </div>
+    <div class="opening-part">
+      <h3 class="part-title">2. 预录转化情况</h3>
+      <div class="table-scroll" id="prerecordTable"></div>
+      <div class="prerecord-conclusion" id="prerecordConclusion"></div>
+      <p class="note">口径：以「预录终版 (1).xlsx」终版 sheet 的投保单（投保日期 2026-12-31）为预录基数，按投保单号匹配业务报表 2027 年首季实际承保；预录保费取「期交保费」列，与承保期交保费同口径；东莞广发证券按业务报表项目口径并入广州广发。</p>
+    </div>
   </section>
 
   <!-- 五、人员分析 -->
@@ -408,7 +417,7 @@
 
 <footer>证保工作台 · FastAPI + SQLite + ECharts · 内网免鉴权部署</footer>
 
-<script src="/static/app.js?v=31"></script>
+<script src="/static/app.js?v=32"></script>
 <script src="/static/festive.js?v=1"></script>
 </body>
 </html>

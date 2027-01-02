@@ -167,6 +167,14 @@ CREATE TABLE IF NOT EXISTS market_share_status (
     stat_date TEXT PRIMARY KEY, qijiao_wan REAL, industry_qijiao_wan REAL,
     qijiao_rank TEXT, qijiao_share REAL, total_wan REAL,
     industry_total_wan REAL, total_rank TEXT, total_share REAL, source TEXT);
+
+-- 预录投保单（来源：excel/预录终版 (1).xlsx「终版」sheet）
+CREATE TABLE IF NOT EXISTS raw_prerecord (
+    apply_no TEXT PRIMARY KEY,
+    branch TEXT, broker_company TEXT, project_name TEXT, sale_org TEXT,
+    product_name TEXT, pay_mode TEXT, status TEXT, apply_date TEXT,
+    qijiao_fen INTEGER, first_premium_fen INTEGER, scale_premium_fen INTEGER,
+    source_file TEXT);
 """
 
 
@@ -216,10 +224,33 @@ def _seed_market_share(conn: sqlite3.Connection) -> None:
         seed.get("status", []))
 
 
+def _seed_prerecord(conn: sqlite3.Connection) -> None:
+    """预录表为空时，从随包内置的 prerecord_seed.json 初始化。"""
+    import json
+    from pathlib import Path
+    if conn.execute("SELECT COUNT(*) FROM raw_prerecord").fetchone()[0] > 0:
+        return
+    seed_path = Path(__file__).resolve().parent.parent / "data" / "prerecord_seed.json"
+    if not seed_path.exists():
+        return
+    seed = json.loads(seed_path.read_text(encoding="utf-8"))
+    if not seed:
+        return
+    cols = ["apply_no", "branch", "broker_company", "project_name", "sale_org",
+            "product_name", "pay_mode", "status", "apply_date",
+            "qijiao_fen", "first_premium_fen", "scale_premium_fen", "source_file"]
+    conn.executemany(
+        "INSERT OR REPLACE INTO raw_prerecord (" + ",".join(cols) + ") VALUES (" +
+        ",".join(":" + c for c in cols) + ")",
+        [{k: r.get(k) for k in cols} for r in seed],
+    )
+
+
 def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA_SQL)
     _migrate_expense(conn)
     _seed_market_share(conn)
+    _seed_prerecord(conn)
     # 预置 2027 开局督导目标（督导文件附件一，万元 -> 分）
     for stage, phases in OPENING_STAGES.items():
         for phase, start, end in phases:
