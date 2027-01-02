@@ -865,25 +865,8 @@ function renderExpenseHero(s) {
   }
 }
 
-function renderExpenseEntry(s) {
-  const el = $('expEntryBody');
-  if (!el) return;
-  const unit = state.unit === 'wan' ? '万元' : '元';
-  const asOfTip = s.asOf ? `截至${fmtCnDate(s.asOf)}` : '';
-  const item = (label, val, color) => `
-    <div class="home-entry-metric" style="--ms-accent:${color}">
-      <div class="home-entry-label">${label}</div>
-      <div class="home-entry-val">${fmtMoney(val)}<span class="home-entry-unit">${unit}</span></div>
-    </div>`;
-  el.innerHTML =
-    item('当月总公司费用', s.curHqTotal, '#b91c1c') +
-    item('当年总公司累计费用', s.yearHqTotal, '#c4901e') +
-    (asOfTip ? `<div class="home-entry-date">${esc(asOfTip)}</div>` : '');
-}
-
 function renderExpense(d) {
   const data = (d && d.data) || {};
-  renderExpenseEntry(data.summary || {});
   renderExpenseHero(data.summary || {});
   const all = data.rows || [];
   const payModes = data.payModes || [];
@@ -965,29 +948,9 @@ async function loadMarketShare() {
     if (t) q.set('date_to', t);
     state.marketShare = await api('/api/market-share' + (q.toString() ? '?' + q : ''));
     renderMarketShare(state.marketShare);
-    renderMsEntry(state.marketShare.data || {});
   } catch (e) {
     $('msRangeHint').textContent = '加载失败：' + e.message;
-    const el = $('msEntryBody');
-    if (el) el.innerHTML = '<span class="muted">市占数据加载失败，点击进入详情查看</span>';
   }
-}
-
-function renderMsEntry(d) {
-  const el = $('msEntryBody');
-  if (!el) return;
-  const l = d.latest;
-  if (!l) { el.innerHTML = '<span class="muted">暂无市占数据，点击进入查看</span>'; return; }
-  const item = (label, val, rank, color) => `
-    <div class="home-entry-metric" style="--ms-accent:${color}">
-      <div class="home-entry-label">${label}</div>
-      <div class="home-entry-val">${fmtRate(val)}</div>
-      <div class="home-entry-rank">排名 ${esc(rank || '—')}</div>
-    </div>`;
-  el.innerHTML =
-    item('我司期交市占', l.qijiao_share, l.qijiao_rank, '#b91c1c') +
-    item('我司总保费市占', l.total_share, l.total_rank, '#c4901e') +
-    `<div class="home-entry-date">截至${fmtCnDate(l.stat_date)}</div>`;
 }
 
 function renderMarketShare(resp) {
@@ -1297,8 +1260,6 @@ function bind() {
     if (!btn) return;
     switchView(btn.dataset.view);
   });
-  $('entryExpense').addEventListener('click', () => switchView('expense'));
-  $('entryMarketShare').addEventListener('click', () => switchView('marketShare'));
   // 趋势下拉与时间粒度只刷新业务趋势；达成口径/截至日刷新全看板
   TREND_FILTER_IDS.forEach(id => $(id).addEventListener('change', loadTrend));
   GLOBAL_FILTER_IDS.forEach(id => $(id).addEventListener('change', () => {

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>证保经营分析看板</title>
-<link rel="stylesheet" href="/static/style.css?v=30">
+<link rel="stylesheet" href="/static/style.css?v=31">
 <script src="/static/echarts.min.js"></script>
 </head>
 <body>
@@ -70,28 +70,6 @@
 </nav>
 
 <div id="viewBoard">
-  <!-- 首页快捷入口：可点击直达费用概况、市场份额 -->
-  <div class="home-shortcuts" id="homeShortcuts">
-    <button class="home-entry" id="entryExpense" type="button" title="点击进入费用概况">
-      <div class="home-entry-head">
-        <span class="home-entry-icon">费</span>
-        <span class="home-entry-title">费用概况</span>
-        <span class="home-entry-arrow">点击查看详情 →</span>
-      </div>
-      <div class="home-entry-body" id="expEntryBody">加载中…</div>
-      <div class="home-entry-foot">口径：年化规保 × 结余费用率 · 总公司费用</div>
-    </button>
-    <button class="home-entry" id="entryMarketShare" type="button" title="点击进入市场份额详情">
-      <div class="home-entry-head">
-        <span class="home-entry-icon">份</span>
-        <span class="home-entry-title">市场份额</span>
-        <span class="home-entry-arrow">点击查看详情 →</span>
-      </div>
-      <div class="home-entry-body" id="msEntryBody">加载中…</div>
-      <div class="home-entry-foot">数据来源：IMA 知识库「证保业务报表」同业 sheet</div>
-    </button>
-  </div>
-
   <!-- 一、业务趋势 -->
   <section class="module" id="mod-trend">
     <div class="module-head">
@@ -429,7 +407,7 @@
 
 <footer>证保工作台 · FastAPI + SQLite + ECharts · 内网免鉴权部署</footer>
 
-<script src="/static/app.js?v=29"></script>
+<script src="/static/app.js?v=30"></script>
 <script src="/static/festive.js?v=1"></script>
 </body>
 </html>
