@@ -790,7 +790,7 @@ function renderTopProducts(d) {
     rows + '</tbody></table>';
 }
 
-/* ============ 费用分析（独立视图） ============ */
+/* ============ 费用概况（独立视图） ============ */
 function fmtCnDate(iso) {
   if (!iso) return '';
   const m = String(iso).match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
@@ -865,8 +865,25 @@ function renderExpenseHero(s) {
   }
 }
 
+function renderExpenseEntry(s) {
+  const el = $('expEntryBody');
+  if (!el) return;
+  const unit = state.unit === 'wan' ? '万元' : '元';
+  const asOfTip = s.asOf ? `截至${fmtCnDate(s.asOf)}` : '';
+  const item = (label, val, color) => `
+    <div class="home-entry-metric" style="--ms-accent:${color}">
+      <div class="home-entry-label">${label}</div>
+      <div class="home-entry-val">${fmtMoney(val)}<span class="home-entry-unit">${unit}</span></div>
+    </div>`;
+  el.innerHTML =
+    item('当月总公司费用', s.curHqTotal, '#b91c1c') +
+    item('当年总公司累计费用', s.yearHqTotal, '#c4901e') +
+    (asOfTip ? `<div class="home-entry-date">${esc(asOfTip)}</div>` : '');
+}
+
 function renderExpense(d) {
   const data = (d && d.data) || {};
+  renderExpenseEntry(data.summary || {});
   renderExpenseHero(data.summary || {});
   const all = data.rows || [];
   const payModes = data.payModes || [];
@@ -1280,6 +1297,7 @@ function bind() {
     if (!btn) return;
     switchView(btn.dataset.view);
   });
+  $('entryExpense').addEventListener('click', () => switchView('expense'));
   $('entryMarketShare').addEventListener('click', () => switchView('marketShare'));
   // 趋势下拉与时间粒度只刷新业务趋势；达成口径/截至日刷新全看板
   TREND_FILTER_IDS.forEach(id => $(id).addEventListener('change', loadTrend));

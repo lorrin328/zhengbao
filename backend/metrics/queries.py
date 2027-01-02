@@ -1070,10 +1070,10 @@ def product_charts(filters: Dict, as_of: str, months: Optional[List[str]] = None
                   "productShare": {**share, "top5": share["items"][:5]}}, as_of)
 
 
-# ============ 费用分析（独立视图） ============
+# ============ 费用概况（独立视图） ============
 
 def expense_analysis(as_of: Optional[str] = None) -> Dict:
-    """费用分析：按「产品 × 缴费方式」匹配台账结余费用率，用业务年化规保
+    """费用概况：按「产品 × 缴费方式」匹配台账结余费用率，用业务年化规保
     动态计算当月及当年累计总公司结余费用（薪酬激励 + 客服培训）。
 
     匹配键：优先「缴费年数P保障年限」（趸交按 1 年），回退「缴费年数」；
@@ -1179,7 +1179,7 @@ def expense_analysis(as_of: Optional[str] = None) -> Dict:
         "当月/年总公司结余费用已按业务年化规保 × 台账「结余费用率」动态计算；"
         "缴费方式按「缴费年数P保障年限」匹配（趸交按1年），无P后缀时按缴费年数匹配。",
     ]
-    return _wrap("费用分析", "比率 / 元",
+    return _wrap("费用概况", "比率 / 元",
                  {"rows": out, "payModes": pay_modes, "productCatalog": products,
                   "notes": notes, "summary": summary},
                  as_of, "expense_data + raw_business（按年化规保动态计算）")

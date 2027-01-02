@@ -221,7 +221,7 @@ footer{text-align:center;color:var(--gold-soft);font-size:11px;padding:18px;text
 @media(max-width:760px){.market-hero-grid{grid-template-columns:1fr}.market-hero-val{font-size:26px}}
 
 /* ============ 首页市场份额快捷入口 ============ */
-.home-shortcuts{margin-bottom:16px}
+.home-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:16px}
 .home-entry{display:block;width:100%;text-align:left;cursor:pointer;
   background:linear-gradient(110deg,#fff9f9 0%,#fdf0f0 55%,#fff8ea 100%);
   border:1px solid var(--gold-soft);border-left:4px solid var(--primary-2);
@@ -236,11 +236,13 @@ footer{text-align:center;color:var(--gold-soft);font-size:11px;padding:18px;text
 .home-entry-title{font-size:15px;font-weight:600;color:var(--primary)}
 .home-entry-arrow{margin-left:auto;font-size:12px;font-weight:600;color:var(--primary-2)}
 .home-entry:hover .home-entry-arrow{text-decoration:underline}
-.home-entry-body{display:flex;align-items:center;gap:26px;flex-wrap:wrap}
+.home-entry-body{display:flex;align-items:center;gap:12px 18px;flex-wrap:wrap}
 .home-entry-metric{display:flex;align-items:baseline;gap:8px 10px;flex-wrap:wrap}
 .home-entry-label{font-size:12.5px;color:var(--muted)}
-.home-entry-val{font-size:24px;font-weight:700;color:var(--ms-accent,#b91c1c);font-variant-numeric:tabular-nums;line-height:1.2}
+.home-entry-val{font-size:22px;font-weight:700;color:var(--ms-accent,#b91c1c);font-variant-numeric:tabular-nums;line-height:1.2}
+.home-entry-unit{font-size:11.5px;font-weight:500;color:var(--muted);margin-left:4px}
 .home-entry-rank{font-size:11.5px;color:var(--muted)}
 .home-entry-date{font-size:11.5px;color:var(--muted);margin-left:auto}
 .home-entry-foot{font-size:11px;color:var(--muted);margin-top:7px;padding-top:6px;border-top:1px dashed var(--border-strong)}
+@media(max-width:860px){.home-shortcuts{grid-template-columns:1fr}}
 @media(max-width:760px){.home-entry-date{margin-left:0}.home-entry-val{font-size:20px}}
