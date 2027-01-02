@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>证保经营分析看板</title>
-<link rel="stylesheet" href="/static/style.css?v=31">
+<link rel="stylesheet" href="/static/style.css?v=32">
 <script src="/static/echarts.min.js"></script>
 </head>
 <body>
@@ -45,6 +45,7 @@
     </div>
   </div>
   <div class="topbar-right">
+    <span class="badge time-progress" id="timeProgress" title="按当天自然日自动更新">时间进度 —</span>
     <span class="badge" id="dataCount">加载中</span>
     <label class="inline-control">金额单位
       <select id="unitSelect"><option value="wan">万元</option><option value="yuan">元</option></select>
@@ -124,7 +125,7 @@
       <h2><span class="idx">二</span>当年证保关键指标</h2>
     </div>
     <div class="key-kpi-groups" id="keyKpiGrid"></div>
-    <p class="note">达成率=当年期交保费/当年目标，与下方「业务达成情况」当年列一致；当年开单率/人均产能/网点活动率/网均产能均为月均口径：逐月求和再相除，每月平均在职人力=(当月月初人力+当月月末人力)/2；百万专员/百万网点按当年期交保费≥100万元的去重工号/网点统计。</p>
+    <p class="note">保费达成情况按当年价值型产品规模保费（年化规保）/期交保费实际达成，分别除以规模目标 1100 万元、期交目标 6205 万元计算达成率；当年开单率/人均产能/网点活动率/网均产能均为月均口径：逐月求和再相除，每月平均在职人力=(当月月初人力+当月月末人力)/2；百万专员/百万网点按当年期交保费≥100万元的去重工号/网点统计。</p>
   </section>
 
   <!-- 三、业务达成情况 -->
@@ -407,7 +408,7 @@
 
 <footer>证保工作台 · FastAPI + SQLite + ECharts · 内网免鉴权部署</footer>
 
-<script src="/static/app.js?v=30"></script>
+<script src="/static/app.js?v=31"></script>
 <script src="/static/festive.js?v=1"></script>
 </body>
 </html>

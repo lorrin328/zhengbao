@@ -184,14 +184,21 @@ function renderKeyMetrics(d) {
   };
   const unitOf = (kind) => ({money: '万元', int: '个'}[kind] || '');
   const groups = d.data.groups || [{title: '', items: items}];
+  const cardsHtml = (its) => its.map(it => {
+    const hasVal = it.value !== null && it.value !== undefined && !Number.isNaN(it.value);
+    return `<div class="kpi"><div class="k-label">${esc(it.name)}</div>` +
+      `<div class="k-val">${fmt(it)}${hasVal ? `<span class="k-unit">${unitOf(it.kind)}</span>` : ''}</div></div>`;
+  }).join('');
   $('keyKpiGrid').innerHTML = groups.map(g => {
-    const cards = g.items.map(it => {
-      const hasVal = it.value !== null && it.value !== undefined && !Number.isNaN(it.value);
-      return `<div class="kpi"><div class="k-label">${esc(it.name)}</div>` +
-        `<div class="k-val">${fmt(it)}${hasVal ? `<span class="k-unit">${unitOf(it.kind)}</span>` : ''}</div></div>`;
-    }).join('');
-    return `<div class="kpi-group"><div class="kpi-group-title">${esc(g.title)}</div>` +
-      `<div class="kpi-grid key-kpi-grid" style="grid-template-columns:repeat(${g.items.length},minmax(120px,1fr))">${cards}</div></div>`;
+    const subs = [...new Set(g.items.map(it => it.sub).filter(Boolean))];
+    const body = subs.length
+      ? subs.map(sub => {
+          const its = g.items.filter(it => it.sub === sub);
+          return `<div class="key-kpi-sub"><div class="key-kpi-sub-title">${esc(sub)}</div>` +
+            `<div class="kpi-grid key-kpi-grid" style="grid-template-columns:repeat(${its.length},minmax(120px,1fr))">${cardsHtml(its)}</div></div>`;
+        }).join('')
+      : `<div class="kpi-grid key-kpi-grid" style="grid-template-columns:repeat(${g.items.length},minmax(120px,1fr))">${cardsHtml(g.items)}</div>`;
+    return `<div class="kpi-group"><div class="kpi-group-title">${esc(g.title)}</div>${body}</div>`;
   }).join('');
 }
 
@@ -1233,6 +1240,19 @@ function renderOutletList() {
     rows || '<tr><td colspan="4" class="empty">尚未配置网点数（默认按全量去重网点计算）</td></tr>');
 }
 
+/* ============ 顶部时间进度（自然日 / 当年天数，按当天自动更新） ============ */
+function renderTimeProgress() {
+  const el = $('timeProgress');
+  if (!el) return;
+  const now = new Date();
+  const y = now.getFullYear();
+  const dayOfYear = Math.round((Date.UTC(y, now.getMonth(), now.getDate()) - Date.UTC(y, 0, 0)) / 86400000);
+  const daysInYear = ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0) ? 366 : 365;
+  const pct = (dayOfYear / daysInYear * 100).toFixed(1);
+  el.textContent = `时间进度 ${pct}%`;
+  el.title = `${y}年第${dayOfYear}天 / 全年${daysInYear}天（按当天自然日自动更新）`;
+}
+
 /* ============ 视图切换 ============ */
 const VIEW_IDS = ['board','marketShare','supervision','expense','import','targets','outletConfig'];
 function switchView(v) {
@@ -1255,6 +1275,12 @@ function switchView(v) {
 
 /* ============ 事件绑定 ============ */
 function bind() {
+  renderTimeProgress();
+  let _lastDay = new Date().toDateString();
+  setInterval(() => {
+    const cur = new Date().toDateString();
+    if (cur !== _lastDay) { _lastDay = cur; renderTimeProgress(); }
+  }, 60000);
   $('mainTabs').addEventListener('click', e => {
     const btn = e.target.closest('.tab');
     if (!btn) return;

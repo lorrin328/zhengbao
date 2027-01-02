@@ -6,7 +6,7 @@ from backend.api import routes
 from backend.config import STATIC_DIR
 
 ROOT = "/storage/Users/currentUser/Documents/coding/gongzuotai"
-OUT = os.path.join(ROOT, "证保经营分析工作台-v1.32-离线版.html")
+OUT = os.path.join(ROOT, "证保经营分析工作台-v1.33-离线版.html")
 
 meta = routes.meta()
 as_of = meta["asOf"]  # 数据基准日；today 仍为系统真实日期，驱动当前年月自动滚动
@@ -474,7 +474,7 @@ html = html.replace('<button class="btn btn-primary" id="btnSaveOutletConfig">�
                     '<button class="btn btn-primary" id="btnSaveOutletConfig" disabled>保存网点数（离线只读）</button>')
 html = html.replace('<span id="outletConfigResult" class="muted"></span>',
                     '<span id="outletConfigResult" class="muted">离线预览只读，网点数配置请启动服务版</span>')
-html = html.replace('<script src="/static/app.js?v=30"></script>',
+html = html.replace('<script src="/static/app.js?v=31"></script>',
                     "<script>\n" + appjs + "\n</script>\n" + bootstrap)
 assert '<script src="/static/app.js' not in html, "app.js 替换失败"
 html = html.replace('<script src="/static/festive.js?v=1"></script>',

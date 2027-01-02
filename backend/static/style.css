@@ -37,6 +37,7 @@ h1,h2,h3{margin:0;font-weight:600}
 .subtitle{font-size:12px;color:var(--gold-soft);margin:2px 0 0}
 .topbar-right{display:flex;align-items:center;gap:12px}
 .badge{font-size:12px;background:rgba(255,255,255,.14);border:1px solid rgba(232,195,106,.45);padding:4px 10px;border-radius:20px}
+.time-progress{background:rgba(232,195,106,.22);border-color:var(--gold);color:#fff3d6;font-weight:600;font-variant-numeric:tabular-nums}
 .inline-control{font-size:12px;color:#f9e5e5;display:flex;align-items:center;gap:6px}
 .inline-control select,.inline-control input{background:#fff;color:var(--text);border:0;border-radius:4px;padding:3px 6px;font-size:12px}
 .btn{border:1px solid var(--border-strong);background:#fff;color:var(--text);padding:6px 14px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:500}
@@ -219,3 +220,8 @@ footer{text-align:center;color:var(--gold-soft);font-size:11px;padding:18px;text
 .market-part:first-of-type{border-top:0;padding-top:0}
 .market-chart{height:320px;width:100%}
 @media(max-width:760px){.market-hero-grid{grid-template-columns:1fr}.market-hero-val{font-size:26px}}
+
+/* ============ 保费达成情况子分组 ============ */
+.key-kpi-sub{margin-bottom:10px}
+.key-kpi-sub:last-child{margin-bottom:0}
+.key-kpi-sub-title{font-size:12px;font-weight:600;color:var(--primary-2);margin:8px 0 6px;padding-left:8px;border-left:3px solid var(--gold)}

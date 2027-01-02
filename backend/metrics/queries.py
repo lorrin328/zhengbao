@@ -183,43 +183,66 @@ def _wrap(metric: str, unit: str, data, as_of: str, source: str = "raw_business 
 
 # ============ 一、当年证保关键指标 ============
 
-def key_metrics(filters: Dict, as_of: str) -> Dict:
-    """对齐展现表头关键指标，按保费情况 / 人力情况 / 网点经营情况三组展示。
+# 价值型产品年度目标（万元）：规模目标 1100 万、期交目标 6205 万
+VALUE_SCALE_TARGET_WAN = 1100.0
+VALUE_QIJIAO_TARGET_WAN = 6205.0
 
-    公式全部复用下方各板块「证保合计」行，保证与明细表一致：
-    - 达成率 = 当年期交保费 / 当年目标（同「业务达成情况」当年列）；
+
+def key_metrics(filters: Dict, as_of: str) -> Dict:
+    """对齐展现表头关键指标，按保费达成情况 / 人力情况 / 网点经营情况三组展示。
+
+    公式说明：
+    - 保费达成情况：当年价值型产品规模保费（年化规保）/ 期交保费实际达成，
+      分别除以规模目标 1100 万元、期交目标 6205 万元得达成率；
     - 当年人员开单率 / 人均产能 / 网点活动率 / 网均产能均为月均口径（逐月求和再相除）；
     - 「当年百万专员数」「当年百万网点数」均按当年期交保费≥100万元的去重工号/网点统计。
     """
     d = _parse_d(as_of)
     wins = _windows(d)
-    t = trend(filters, as_of, "month")["data"]
-    a = achievement(filters, as_of, "qijiao")["data"]
     h = hr_analysis(filters, as_of)["data"]
     o = outlet_analysis(filters, as_of)["data"]
 
     def total_row(rows):
         return next((r for r in rows if r.get("summary") == "证保合计"), None)
 
-    ach_tot = total_row(a["rows"])
     hr_tot = total_row(h["rows"])
     out_tot = total_row(o["rows"])
-    ach_y = (ach_tot or {}).get("periods", {}).get("year", {})
     hr_m = (hr_tot or {}).get("periods", {}).get("month", {})
     hr_y = (hr_tot or {}).get("periods", {}).get("year", {})
     out_y = (out_tot or {}).get("periods", {}).get("year", {})
 
-    # 当年百万专员：按工号汇总当年期交保费，≥100万元（1亿分）
+    # 当年价值型产品实际达成 + 当年百万专员：按工号汇总当年期交保费，≥100万元（1亿分）
     by_staff = defaultdict(int)
+    value_scale_fen, value_qijiao_fen = 0, 0
     for r in fetch_business(filters):
-        if _in_window(r["business_date"], wins["year"]) and r["staff_id"]:
+        if not _in_window(r["business_date"], wins["year"]):
+            continue
+        if r["staff_id"]:
             by_staff[r["staff_id"]] += r["qijiao_fen"]
+        if r["product_value_type"] == "价值型":
+            value_scale_fen += r["nianhua_guibao_fen"]
+            value_qijiao_fen += r["qijiao_fen"]
     million_staff = sum(1 for v in by_staff.values() if v >= 100 * 1_000_000)
 
+    scale_target = VALUE_SCALE_TARGET_WAN * 10_000
+    qijiao_target = VALUE_QIJIAO_TARGET_WAN * 10_000
+    value_scale = fen_to_yuan(value_scale_fen)
+    value_qijiao = fen_to_yuan(value_qijiao_fen)
+
     groups = [
-        {"title": "保费情况", "items": [
-            {"name": "当年期交保费", "spec": "用万元", "kind": "money", "value": t["kpi"].get("当年期交")},
-            {"name": "达成率", "spec": "用百分比", "kind": "rate1", "value": ach_y.get("rate")},
+        {"title": "保费达成情况", "items": [
+            {"name": "价值型产品规模目标", "sub": "价值型产品规模", "spec": "用万元",
+             "kind": "money", "value": scale_target},
+            {"name": "价值型产品规模实际达成", "sub": "价值型产品规模", "spec": "用万元",
+             "kind": "money", "value": value_scale},
+            {"name": "价值型产品规模达成率", "sub": "价值型产品规模", "spec": "用百分比",
+             "kind": "rate1", "value": value_scale / scale_target if scale_target else None},
+            {"name": "价值型产品期交目标", "sub": "价值型产品期交", "spec": "用万元",
+             "kind": "money", "value": qijiao_target},
+            {"name": "价值型产品期交实际达成", "sub": "价值型产品期交", "spec": "用万元",
+             "kind": "money", "value": value_qijiao},
+            {"name": "价值型产品期交达成率", "sub": "价值型产品期交", "spec": "用百分比",
+             "kind": "rate1", "value": value_qijiao / qijiao_target if qijiao_target else None},
         ]},
         {"title": "人力情况", "items": [
             {"name": "当前在职人力", "spec": "用人数", "kind": "int", "value": hr_m.get("headcount")},
