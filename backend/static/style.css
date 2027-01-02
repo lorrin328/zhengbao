@@ -219,3 +219,28 @@ footer{text-align:center;color:var(--gold-soft);font-size:11px;padding:18px;text
 .market-part:first-of-type{border-top:0;padding-top:0}
 .market-chart{height:320px;width:100%}
 @media(max-width:760px){.market-hero-grid{grid-template-columns:1fr}.market-hero-val{font-size:26px}}
+
+/* ============ 首页市场份额快捷入口 ============ */
+.home-shortcuts{margin-bottom:16px}
+.home-entry{display:block;width:100%;text-align:left;cursor:pointer;
+  background:linear-gradient(110deg,#fff9f9 0%,#fdf0f0 55%,#fff8ea 100%);
+  border:1px solid var(--gold-soft);border-left:4px solid var(--primary-2);
+  border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 18px;
+  transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease}
+.home-entry:hover{transform:translateY(-1px);border-color:var(--gold-deep);
+  box-shadow:0 4px 16px rgba(158,27,27,.16)}
+.home-entry:focus-visible{outline:2px solid var(--gold-deep);outline-offset:2px}
+.home-entry-head{display:flex;align-items:center;gap:9px;margin-bottom:8px}
+.home-entry-icon{width:26px;height:26px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;
+  background:linear-gradient(145deg,#f7e3b0,#d9aa4e);color:var(--red-deep);font-weight:700;font-size:13px}
+.home-entry-title{font-size:15px;font-weight:600;color:var(--primary)}
+.home-entry-arrow{margin-left:auto;font-size:12px;font-weight:600;color:var(--primary-2)}
+.home-entry:hover .home-entry-arrow{text-decoration:underline}
+.home-entry-body{display:flex;align-items:center;gap:26px;flex-wrap:wrap}
+.home-entry-metric{display:flex;align-items:baseline;gap:8px 10px;flex-wrap:wrap}
+.home-entry-label{font-size:12.5px;color:var(--muted)}
+.home-entry-val{font-size:24px;font-weight:700;color:var(--ms-accent,#b91c1c);font-variant-numeric:tabular-nums;line-height:1.2}
+.home-entry-rank{font-size:11.5px;color:var(--muted)}
+.home-entry-date{font-size:11.5px;color:var(--muted);margin-left:auto}
+.home-entry-foot{font-size:11px;color:var(--muted);margin-top:7px;padding-top:6px;border-top:1px dashed var(--border-strong)}
+@media(max-width:760px){.home-entry-date{margin-left:0}.home-entry-val{font-size:20px}}

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>证保经营分析看板</title>
-<link rel="stylesheet" href="/static/style.css?v=28">
+<link rel="stylesheet" href="/static/style.css?v=29">
 <script src="/static/echarts.min.js"></script>
 </head>
 <body>
@@ -61,6 +61,7 @@
 
 <nav class="tabs" id="mainTabs">
   <button class="tab active" data-view="board">经营看板</button>
+  <button class="tab" data-view="marketShare">市场份额</button>
   <button class="tab" data-view="supervision">27年督导追踪</button>
   <button class="tab" data-view="expense">费用分析</button>
   <button class="tab" data-view="import">数据导入</button>
@@ -69,6 +70,19 @@
 </nav>
 
 <div id="viewBoard">
+  <!-- 首页快捷入口：可点击直达市场份额 -->
+  <div class="home-shortcuts" id="homeShortcuts">
+    <button class="home-entry" id="entryMarketShare" type="button" title="点击进入市场份额详情">
+      <div class="home-entry-head">
+        <span class="home-entry-icon">份</span>
+        <span class="home-entry-title">市场份额</span>
+        <span class="home-entry-arrow">点击查看详情 →</span>
+      </div>
+      <div class="home-entry-body" id="msEntryBody">加载中…</div>
+      <div class="home-entry-foot">数据来源：IMA 知识库「证保业务报表」同业 sheet</div>
+    </button>
+  </div>
+
   <!-- 一、业务趋势 -->
   <section class="module" id="mod-trend">
     <div class="module-head">
@@ -260,10 +274,13 @@
     </div>
   </section>
 
-  <!-- 八、市场份额 -->
+</div>
+
+<!-- 市场份额（独立视图，由经营看板首页入口点击进入） -->
+<div id="viewMarketShare" class="hidden">
   <section class="module" id="mod-market-share">
     <div class="module-head">
-      <h2><span class="idx">八</span>市场份额</h2>
+      <h2>市场份额</h2>
       <span class="module-tip">数据来源：IMA 知识库「证保业务报表」同业 sheet</span>
     </div>
     <div class="market-range-bar">
@@ -293,7 +310,6 @@
       <p class="note">同业占比按合作渠道（中信 / 广发）分别统计，折线为所选区间内各保司占比随时间变化；下方为所选截止日期各保司期交与总保费排名（取该日期最近的排名快照）。</p>
     </div>
   </section>
-
 </div>
 
 <!-- 费用分析（独立视图） -->
@@ -404,7 +420,7 @@
 
 <footer>证保工作台 · FastAPI + SQLite + ECharts · 内网免鉴权部署</footer>
 
-<script src="/static/app.js?v=27"></script>
+<script src="/static/app.js?v=28"></script>
 <script src="/static/festive.js?v=1"></script>
 </body>
 </html>

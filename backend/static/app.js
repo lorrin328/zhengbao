@@ -948,9 +948,29 @@ async function loadMarketShare() {
     if (t) q.set('date_to', t);
     state.marketShare = await api('/api/market-share' + (q.toString() ? '?' + q : ''));
     renderMarketShare(state.marketShare);
+    renderMsEntry(state.marketShare.data || {});
   } catch (e) {
     $('msRangeHint').textContent = '加载失败：' + e.message;
+    const el = $('msEntryBody');
+    if (el) el.innerHTML = '<span class="muted">市占数据加载失败，点击进入详情查看</span>';
   }
+}
+
+function renderMsEntry(d) {
+  const el = $('msEntryBody');
+  if (!el) return;
+  const l = d.latest;
+  if (!l) { el.innerHTML = '<span class="muted">暂无市占数据，点击进入查看</span>'; return; }
+  const item = (label, val, rank, color) => `
+    <div class="home-entry-metric" style="--ms-accent:${color}">
+      <div class="home-entry-label">${label}</div>
+      <div class="home-entry-val">${fmtRate(val)}</div>
+      <div class="home-entry-rank">排名 ${esc(rank || '—')}</div>
+    </div>`;
+  el.innerHTML =
+    item('我司期交市占', l.qijiao_share, l.qijiao_rank, '#b91c1c') +
+    item('我司总保费市占', l.total_share, l.total_rank, '#c4901e') +
+    `<div class="home-entry-date">截至${fmtCnDate(l.stat_date)}</div>`;
 }
 
 function renderMarketShare(resp) {
@@ -1233,19 +1253,34 @@ function renderOutletList() {
     rows || '<tr><td colspan="4" class="empty">尚未配置网点数（默认按全量去重网点计算）</td></tr>');
 }
 
+/* ============ 视图切换 ============ */
+const VIEW_IDS = ['board','marketShare','supervision','expense','import','targets','outletConfig'];
+function switchView(v) {
+  state.view = v;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === v));
+  VIEW_IDS.forEach(id => $('view' + id[0].toUpperCase() + id.slice(1)).classList.toggle('hidden', id !== v));
+  if (v === 'expense') loadExpense();
+  if (v === 'marketShare') {
+    loadMarketShare();
+    requestAnimationFrame(() => {
+      ['msOurChart', 'msPeerChart'].forEach(id => {
+        const c = $(id) && echarts.getInstanceByDom($(id));
+        if (c) c.resize();
+      });
+    });
+  }
+  if (v === 'targets') { renderTargetForm(); renderTargetList(); }
+  if (v === 'outletConfig') { renderOutletForm(); renderOutletList(); }
+}
+
 /* ============ 事件绑定 ============ */
 function bind() {
   $('mainTabs').addEventListener('click', e => {
     const btn = e.target.closest('.tab');
     if (!btn) return;
-    state.view = btn.dataset.view;
-    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === btn));
-    ['board','supervision','expense','import','targets','outletConfig'].forEach(v =>
-      $('view' + v[0].toUpperCase() + v.slice(1)).classList.toggle('hidden', v !== state.view));
-    if (state.view === 'expense') loadExpense();
-    if (state.view === 'targets') { renderTargetForm(); renderTargetList(); }
-    if (state.view === 'outletConfig') { renderOutletForm(); renderOutletList(); }
+    switchView(btn.dataset.view);
   });
+  $('entryMarketShare').addEventListener('click', () => switchView('marketShare'));
   // 趋势下拉与时间粒度只刷新业务趋势；达成口径/截至日刷新全看板
   TREND_FILTER_IDS.forEach(id => $(id).addEventListener('change', loadTrend));
   GLOBAL_FILTER_IDS.forEach(id => $(id).addEventListener('change', () => {
